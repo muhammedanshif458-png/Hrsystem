@@ -31,6 +31,8 @@ bool get _isDark {
 // ── Dark-mode-aware colour tokens ───────────────────────────────────────────
 // Primary text
 Color get _ink => _isDark ? const Color(0xfff1f5f9) : const Color(0xff1b2638);
+Color get _punchTextPrimary => _isDark ? _ink : const Color(0xff0f172a);
+Color get _punchSecondaryText => _isDark ? _subText : const Color(0xff64748b);
 // Secondary text
 Color get _subText => _isDark ? const Color(0xffcbd5e1) : const Color(0xff475569);
 // Muted text
@@ -2575,7 +2577,7 @@ class _EditWorkUpdatePageState extends State<_EditWorkUpdatePage> {
               ],
             ),
           ),
-          Divider(color: _line, height: 1, thickness: 1),
+          Divider(color: _isDark ? _line : const Color(0xfff1f5f9), height: 1, thickness: 1),
           // ── Form Fields ────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 24, 28, 28),
@@ -3208,10 +3210,10 @@ class _PunchPageState extends State<_PunchPage> {
                         _formatDisplayDate(item.date),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xff0f172a),
+                          color: _punchTextPrimary,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -3223,11 +3225,11 @@ class _PunchPageState extends State<_PunchPage> {
                           const Icon(Icons.bolt, size: 12, color: Color(0xff94a3b8)),
                           Text(
                             'In: $checkInDisplay',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xff64748b)),
+                            style: TextStyle(fontSize: 11.5, color: _punchSecondaryText),
                           ),
                           Text(
                             '•  Duration: $durationDisplay',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xff64748b)),
+                            style: TextStyle(fontSize: 11.5, color: _punchSecondaryText),
                           ),
                         ],
                       ),
@@ -3238,7 +3240,7 @@ class _PunchPageState extends State<_PunchPage> {
                 _pill(
                   statusText,
                   isLateStatus
-                      ? const Color(0xfffef2f2)
+                      ? (_isDark ? const Color(0xff2a1111) : const Color(0xfffef2f2))
                       : _isDark ? const Color(0xff0d2318) : const Color(0xffecfdf5),
                   isLateStatus
                       ? const Color(0xffef4444)
@@ -3248,9 +3250,9 @@ class _PunchPageState extends State<_PunchPage> {
                 _pill(
                   sessionStatusText,
                   isOngoing
-                      ? const Color(0xfffffbeb)
+                      ? (_isDark ? const Color(0xff2a2008) : const Color(0xfffffbeb))
                       : _chip,
-                  isOngoing ? const Color(0xffd97706) : _muted,
+                  isOngoing ? (_isDark ? const Color(0xfffbbf24) : const Color(0xffd97706)) : _muted,
                 ),
                 const SizedBox(width: 8),
                 const Icon(Icons.chevron_right, size: 18, color: Color(0xff94a3b8)),
@@ -3368,12 +3370,12 @@ class _PunchPageState extends State<_PunchPage> {
       LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 850;
-          const heading = Text(
+          final heading = Text(
             "Today's Attendance",
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: Color(0xff0f172a),
+              color: _punchTextPrimary,
               letterSpacing: -0.5,
             ),
           );
@@ -3386,10 +3388,10 @@ class _PunchPageState extends State<_PunchPage> {
             ),
             child: Text(
               'Shift: $shiftText',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xff475569),
+                color: _subText,
               ),
             ),
           );
@@ -3472,9 +3474,9 @@ class _PunchPageState extends State<_PunchPage> {
         },
       ),
       const SizedBox(height: 5),
-      const Text(
+      Text(
         'Track your working hours, breaks, and daily punch timeline',
-        style: TextStyle(fontSize: 13, color: Color(0xff64748b)),
+        style: TextStyle(fontSize: 13, color: _punchSecondaryText),
       ),
       const SizedBox(height: 14),
 
@@ -3544,10 +3546,10 @@ class _PunchPageState extends State<_PunchPage> {
                     children: [
                       Text(
                         trackedText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 36,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xff0f172a),
+                          color: _punchTextPrimary,
                           letterSpacing: -0.5,
                         ),
                       ),
@@ -3567,8 +3569,8 @@ class _PunchPageState extends State<_PunchPage> {
                     child: LinearProgressIndicator(
                       value: progressValue,
                       backgroundColor: _chip,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xff0f172a),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        _isDark ? _primaryAccent : const Color(0xff0f172a),
                       ),
                       minHeight: 4,
                     ),
@@ -3604,7 +3606,7 @@ class _PunchPageState extends State<_PunchPage> {
                       backgroundColor: _isDark
                           ? const Color(0xff2a2008)
                           : const Color(0xfffef3c7),
-                      foregroundColor: const Color(0xff92400e),
+                      foregroundColor: _isDark ? const Color(0xfffbbf24) : const Color(0xff92400e),
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 18, vertical: 11),
@@ -3617,7 +3619,7 @@ class _PunchPageState extends State<_PunchPage> {
                           ? Icons.stop_circle_outlined
                           : Icons.coffee_outlined,
                       size: 16,
-                      color: const Color(0xff92400e),
+                      color: _isDark ? const Color(0xfffbbf24) : const Color(0xff92400e),
                     ),
                     label: Text(
                       _breakActionInFlight
@@ -3625,11 +3627,11 @@ class _PunchPageState extends State<_PunchPage> {
                           : activeBreak != null
                               ? 'End Break'
                               : 'Take a Break',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Plus Jakarta Sans',
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xff92400e),
+                        color: _isDark ? const Color(0xfffbbf24) : const Color(0xff92400e),
                       ),
                     ),
                   ),
@@ -3704,7 +3706,7 @@ class _PunchPageState extends State<_PunchPage> {
             }),
 
             const SizedBox(height: 16),
-            const Divider(color: Color(0xfff1f5f9), height: 1, thickness: 1),
+            Divider(color: _isDark ? _line : const Color(0xfff1f5f9), height: 1, thickness: 1),
             const SizedBox(height: 16),
 
             // ── C. Attendance Summary Cards ───────────────────────────
@@ -3753,11 +3755,11 @@ class _PunchPageState extends State<_PunchPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Check In',
                       style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xff64748b),
+                          color: _punchSecondaryText,
                           fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(height: 4),
@@ -3769,14 +3771,14 @@ class _PunchPageState extends State<_PunchPage> {
                       children: [
                         Text(
                           checkInText,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xff0f172a)),
+                              color: _punchTextPrimary),
                         ),
                         Text(
                           hasActiveShift ? 'Recorded' : 'Waiting',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 11, color: Color(0xff94a3b8)),
                         ),
                       ],
@@ -3813,7 +3815,7 @@ class _PunchPageState extends State<_PunchPage> {
                               horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: widget.checkOutTime != null
-                                ? const Color(0xffecfdf5)
+                                ? (_isDark ? const Color(0xff0d2318) : const Color(0xffecfdf5))
                                 : _isDark ? const Color(0xff2a2008) : const Color(0xfffffbeb),
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -3824,18 +3826,18 @@ class _PunchPageState extends State<_PunchPage> {
                               fontWeight: FontWeight.w600,
                               color: widget.checkOutTime != null
                                     ? const Color(0xff10b981)
-                                    : const Color(0xffd97706),
+                                    : (_isDark ? const Color(0xfffbbf24) : const Color(0xffd97706)),
                             ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Check Out',
                       style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xff64748b),
+                          color: _punchSecondaryText,
                           fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(height: 4),
@@ -3906,21 +3908,21 @@ class _PunchPageState extends State<_PunchPage> {
                           ),
                           child: Text(
                             '$totalBreaksCount break${totalBreaksCount == 1 ? '' : 's'}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xff64748b),
+                              color: _punchSecondaryText,
                             ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Break Time',
                       style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xff64748b),
+                          color: _punchSecondaryText,
                           fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(height: 4),
@@ -3932,10 +3934,10 @@ class _PunchPageState extends State<_PunchPage> {
                       children: [
                         Text(
                           '$totalBreakMinutes min',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xff0f172a)),
+                              color: _punchTextPrimary),
                         ),
                         const Text(
                           'Max 1h allowed',
@@ -4012,11 +4014,11 @@ class _PunchPageState extends State<_PunchPage> {
       // Break Details (when breaks exist)
       if (widget.attendance?.breaks.isNotEmpty == true) ...[
         const SizedBox(height: 18),
-        const Text('Break Details',
+        Text('Break Details',
             style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: Color(0xff0f172a))),
+                color: _punchTextPrimary)),
         const SizedBox(height: 8),
         _ProfileCard(
             child:
@@ -4034,14 +4036,14 @@ class _PunchPageState extends State<_PunchPage> {
                           children: [
                         Text(
                             '${_breakTypeLabel(item.breakType)} · ${TimeOfDay.fromDateTime(item.startTime).format(context)} – ${item.endTime == null ? 'Active' : TimeOfDay.fromDateTime(item.endTime!).format(context)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 13,
-                                color: Color(0xff0f172a),
+                                color: _punchTextPrimary,
                                 fontWeight: FontWeight.w600)),
                         Text(
                             '${_formatShortDuration(item.durationAt(DateTime.now()))} · ${item.isActive ? 'On Break' : 'Completed'}',
-                            style: const TextStyle(
-                                fontSize: 12, color: Color(0xff64748b))),
+                            style: TextStyle(
+                                fontSize: 12, color: _punchSecondaryText)),
                       ])),
                 ])),
         ])),
@@ -4058,12 +4060,12 @@ class _PunchPageState extends State<_PunchPage> {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Attendance History',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xff0f172a),
+                  color: _punchTextPrimary,
                 ),
               ),
               Container(
@@ -4074,10 +4076,10 @@ class _PunchPageState extends State<_PunchPage> {
                 ),
                 child: Text(
                   '${widget.attendanceRecords.length} Records',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xff64748b),
+                    color: _punchSecondaryText,
                   ),
                 ),
               ),
@@ -4092,15 +4094,15 @@ class _PunchPageState extends State<_PunchPage> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 14, color: Color(0xff64748b)),
+                  Icon(Icons.calendar_today_outlined,
+                      size: 14, color: _punchSecondaryText),
                   const SizedBox(width: 6),
                   Text(
                     _formatMonthYear(DateTime.now()),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xff64748b),
+                      color: _punchSecondaryText,
                     ),
                   ),
                 ],
