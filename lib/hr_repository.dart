@@ -1090,6 +1090,8 @@ class HRRepositoryImpl implements HRRepository {
                 docId != null,
           ),
           status: _mapBackendStatusToUi(rawStatus),
+          durationType: e['durationType']?.toString() ?? 'FULL_DAY',
+          halfDaySession: e['halfDaySession']?.toString(),
           documentName: resolvedDocName,
           documentUrl: docUrl,
           documentId: docId,

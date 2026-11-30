@@ -851,6 +851,8 @@ class LeaveRequest {
     this.documentUrl,
     this.documentId,
     this.status = LeaveStatus.pending,
+    this.durationType = 'FULL_DAY',
+    this.halfDaySession,
     required this.createdAt,
   });
 
@@ -864,7 +866,25 @@ class LeaveRequest {
   final String? documentUrl;
   final String? documentId;
   final String status;
+  final String durationType;
+  final String? halfDaySession;
   final DateTime createdAt;
+
+  double get dayCount {
+    if (durationType.trim().toUpperCase() == 'HALF_DAY') return 0.5;
+    final from = DateTime.tryParse(fromDate);
+    final to = DateTime.tryParse(toDate);
+    if (from == null || to == null) return 1;
+    return (to.difference(from).inDays + 1).toDouble();
+  }
+
+  String get dayCountLabel {
+    final days = dayCount;
+    final amount = days == days.roundToDouble()
+        ? days.toInt().toString()
+        : days.toString();
+    return '$amount ${days == 1 || days == 0.5 ? 'day' : 'days'}';
+  }
 
   LeaveRequest copyWith({
     String? status,
@@ -883,6 +903,8 @@ class LeaveRequest {
         documentUrl: documentUrl ?? this.documentUrl,
         documentId: documentId ?? this.documentId,
         status: status ?? this.status,
+        durationType: durationType,
+        halfDaySession: halfDaySession,
         createdAt: createdAt,
       );
 }

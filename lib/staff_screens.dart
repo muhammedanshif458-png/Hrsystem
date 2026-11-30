@@ -4755,14 +4755,9 @@ class _LeaveRequestInfo {
   }
 
   factory _LeaveRequestInfo.fromLeaveRequest(LeaveRequest req) {
-    final fromDt = DateTime.tryParse(req.fromDate);
-    final toDt = DateTime.tryParse(req.toDate);
-    final days = (fromDt != null && toDt != null)
-        ? toDt.difference(fromDt).inDays + 1
-        : 1;
     final from = _formatDateString(req.fromDate);
     final to = _formatDateString(req.toDate);
-    final datesLabel = '$from – $to · $days ${days == 1 ? 'Day' : 'Days'}';
+    final datesLabel = '$from – $to · ${req.dayCountLabel}';
 
     return _LeaveRequestInfo(
       id: req.id,
@@ -5025,7 +5020,7 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
       widget.onSubmit(_LeaveRequestInfo(
         type: _type,
         dates:
-            '${_formatDate(_startDate)} – ${_formatDate(_endDate)} · $_leaveDays ${_leaveDays == 1 ? 'Day' : 'Days'}',
+            '${_formatDate(_startDate)} – ${_formatDate(_endDate)} · ${_durationType == 'HALF_DAY' ? '0.5 day' : '$_leaveDays ${_leaveDays == 1 ? 'Day' : 'Days'}'}',
         reason: _reasonController.text.trim(),
         documentName: hasAttachment ? _medicalProofName : null,
         documentPath: hasAttachment ? _medicalProofPath : null,
@@ -5912,13 +5907,8 @@ class _LeaveRequestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final from = formatDate(request.fromDate);
     final to = formatDate(request.toDate);
-    final fromDt = DateTime.tryParse(request.fromDate);
-    final toDt = DateTime.tryParse(request.toDate);
-    final days = (fromDt != null && toDt != null)
-        ? toDt.difference(fromDt).inDays + 1
-        : 1;
     final datesLabel = from == to ? from : '$from – $to';
-    final daysText = '$days ${days == 1 ? 'Day' : 'Days'}';
+    final daysText = request.dayCountLabel;
 
     final (icon, iconColor, iconBg) = switch (request.type) {
       'Sick Leave' => (
@@ -6086,13 +6076,6 @@ class _LeaveDetailSheet extends StatelessWidget {
   final Uint8List? storedBytes;
   final VoidCallback? onHideFromHistory;
 
-  int get _days {
-    final from = DateTime.tryParse(request.fromDate);
-    final to = DateTime.tryParse(request.toDate);
-    if (from == null || to == null) return 1;
-    return to.difference(from).inDays + 1;
-  }
-
   Future<void> _viewDocument(BuildContext context) async {
     Uint8List? bytes = storedBytes;
 
@@ -6213,7 +6196,6 @@ class _LeaveDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final from = formatDate(request.fromDate);
     final to = formatDate(request.toDate);
-    final days = _days;
     final hasDocument =
         (request.documentName != null && request.documentName!.isNotEmpty) ||
             (request.documentUrl != null && request.documentUrl!.isNotEmpty) ||
@@ -6269,7 +6251,7 @@ class _LeaveDetailSheet extends StatelessWidget {
                         Icons.calendar_today_outlined, 'From Date', from),
                     _detailRow(Icons.event_outlined, 'To Date', to),
                     _detailRow(Icons.access_time_outlined, 'Number of Days',
-                        '$days ${days == 1 ? 'day' : 'days'}'),
+                        request.dayCountLabel),
                     _detailRow(Icons.notes_outlined, 'Reason', request.reason),
                     _detailRow(Icons.info_outline, 'Status', request.status),
                     if (hasDocument) ...[

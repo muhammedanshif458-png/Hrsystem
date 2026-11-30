@@ -54,6 +54,37 @@ void main() {
   }
 
   group('Staff Leave – Delete / Hide Request Tests', () {
+    testWidgets('half-day leave history and details display 0.5 day',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      repository.leaveRequests.value = [
+        LeaveRequest(
+          id: 'leave_half_day',
+          staffId: testStaff.id,
+          type: 'Sick Leave',
+          fromDate: '2026-11-20',
+          toDate: '2026-11-20',
+          reason: 'Recovering from a fever',
+          durationType: 'HALF_DAY',
+          halfDaySession: 'AFTERNOON',
+          createdAt: DateTime(2026, 11, 20),
+        ),
+      ];
+
+      await tester.pumpWidget(buildStaffHub(repo: repository, staff: testStaff));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('0.5 day'), findsOneWidget);
+      await tester.tap(find.textContaining('Recovering from a fever'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Number of Days'), findsOneWidget);
+      expect(find.text('0.5 day'), findsOneWidget);
+    });
+
     testWidgets('1. Delete button displays with text Delete in Leave Details modal',
         (tester) async {
       tester.view.physicalSize = const Size(1200, 1400);

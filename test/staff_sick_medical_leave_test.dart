@@ -16,6 +16,8 @@ class SpyHRRepository extends MockHRRepository {
   String? lastSubmittedReason;
   String? lastSubmittedDocName;
   Uint8List? lastSubmittedDocBytes;
+  String? lastSubmittedDurationType;
+  String? lastSubmittedHalfDaySession;
   int requestLeaveCallCount = 0;
 
   @override
@@ -39,6 +41,8 @@ class SpyHRRepository extends MockHRRepository {
     lastSubmittedReason = reason;
     lastSubmittedDocName = documentName;
     lastSubmittedDocBytes = documentBytes;
+    lastSubmittedDurationType = durationType;
+    lastSubmittedHalfDaySession = halfDaySession;
 
     final newReq = LeaveRequest(
       id: 'leave_${DateTime.now().millisecondsSinceEpoch}',
@@ -47,6 +51,8 @@ class SpyHRRepository extends MockHRRepository {
       toDate: toDate,
       reason: reason,
       type: type,
+      durationType: durationType,
+      halfDaySession: halfDaySession,
       documentName: documentName,
       documentUrl: documentUrl,
       createdAt: DateTime.now(),
@@ -132,6 +138,43 @@ void main() {
   });
 
   group('StaffHub Leave UI – Sick Leave vs Medical Leave Flow', () {
+    testWidgets('half-day sick leave submits duration and afternoon session',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final repository = SpyHRRepository();
+      await tester.pumpWidget(buildTestShell(repository: repository));
+      await tester.pumpAndSettle();
+
+      final dropdowns = find.byType(DropdownButtonFormField<String>);
+      await tester.tap(dropdowns.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sick Leave').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Half Day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Afternoon (After Lunch)'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first,
+          'Recovering from a fever and need the afternoon off');
+      final submit = find.widgetWithText(FilledButton, 'Submit Request');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(repository.requestLeaveCallCount, 1);
+      expect(repository.lastSubmittedType, 'Sick Leave');
+      expect(repository.lastSubmittedDurationType, 'HALF_DAY');
+      expect(repository.lastSubmittedHalfDaySession, 'AFTERNOON');
+      expect(repository.leaveRequests.value.first.dayCountLabel, '0.5 day');
+    });
+
     testWidgets('3. Sick Leave can be submitted without medical proof',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
@@ -221,7 +264,7 @@ void main() {
 
     testWidgets('5. Leave history displays Sick Leave and Medical Leave as distinct records',
         (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.physicalSize = const Size(1200, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
