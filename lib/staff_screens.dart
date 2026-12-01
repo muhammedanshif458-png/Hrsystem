@@ -10890,140 +10890,59 @@ class _ProfilePageState extends State<_ProfilePage> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 550;
-                if (isWide) {
-                  return Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _infoCard(
-                              Icons.mail_outline,
-                              'Work Email',
-                              _staff.email,
-                              iconColor: const Color(0xff2563eb),
-                              iconBg: const Color(0xffeff6ff),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _infoCard(
-                              Icons.phone_outlined,
-                              'Phone Number',
-                              _staff.phoneNumber,
-                              iconColor: const Color(0xff16a34a),
-                              iconBg: const Color(0xfff0fdf4),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _infoCard(
-                              Icons.domain_outlined,
-                              'Address',
-                              _staff.address,
-                              iconColor: _muted,
-                              iconBg: _cardAlt,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _infoCard(
-                              Icons.business_center_outlined,
-                              'Department',
-                              _staff.department,
-                              iconColor: const Color(0xffd97706),
-                              iconBg: _isDark ? const Color(0xff2a2008) : const Color(0xfffffbeb),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _infoCard(
-                              Icons.work_outline,
-                              'Work Mode',
-                              widget.workMode,
-                              iconColor: const Color(0xff4f46e5),
-                              iconBg: const Color(0xffeef2ff),
-                            ),
-                          ),
-                          if (widget.workMode == 'Work From Home' && widget.workLocation != null) ...[
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _infoCard(
-                                Icons.location_on_outlined,
-                                'Location',
-                                widget.workLocation!,
-                                iconColor: const Color(0xff0284c7),
-                                iconBg: const Color(0xfff0f9ff),
-                              ),
-                            ),
-                          ] else
-                            const Expanded(child: SizedBox()),
-                        ],
-                      ),
-                    ],
-                  );
-                } else {
-                  return Column(
-                    children: [
-                      _infoCard(
-                        Icons.mail_outline,
-                        'Work Email',
-                        _staff.email,
-                        iconColor: const Color(0xff2563eb),
-                        iconBg: const Color(0xffeff6ff),
-                      ),
-                      const SizedBox(height: 10),
-                      _infoCard(
-                        Icons.phone_outlined,
-                        'Phone Number',
-                        _staff.phoneNumber,
-                        iconColor: const Color(0xff16a34a),
-                        iconBg: const Color(0xfff0fdf4),
-                      ),
-                      const SizedBox(height: 10),
-                      _infoCard(
-                        Icons.domain_outlined,
-                        'Address',
-                        _staff.address,
-                        iconColor: _muted,
-                        iconBg: _cardAlt,
-                      ),
-                      const SizedBox(height: 10),
-                      _infoCard(
-                        Icons.business_center_outlined,
-                        'Department',
-                        _staff.department,
-                        iconColor: const Color(0xffd97706),
-                        iconBg: _isDark ? const Color(0xff2a2008) : const Color(0xfffffbeb),
-                      ),
-                      const SizedBox(height: 10),
-                      _infoCard(
-                        Icons.work_outline,
-                        'Work Mode',
-                        widget.workMode,
-                        iconColor: const Color(0xff4f46e5),
-                        iconBg: const Color(0xffeef2ff),
-                      ),
-                      if (widget.workMode == 'Work From Home' && widget.workLocation != null) ...[
-                        const SizedBox(height: 10),
-                        _infoCard(
-                          Icons.location_on_outlined,
-                          'Location',
-                          widget.workLocation!,
-                          iconColor: const Color(0xff0284c7),
-                          iconBg: const Color(0xfff0f9ff),
-                        ),
-                      ],
-                    ],
-                  );
-                }
+                final cardWidth = isWide
+                    ? (constraints.maxWidth - 12) / 2
+                    : constraints.maxWidth;
+                final cards = <Widget>[
+                  _infoCard(
+                    Icons.mail_outline,
+                    'Work Email',
+                    _staff.email.trim().isEmpty ? 'Not Available' : _staff.email.trim(),
+                    iconColor: const Color(0xff2563eb),
+                    iconBg: const Color(0xffeff6ff),
+                  ),
+                  _infoCard(
+                    Icons.phone_outlined,
+                    'Phone Number',
+                    _staff.phoneNumber.trim().isEmpty
+                        ? 'Not Available'
+                        : _staff.phoneNumber.trim(),
+                    iconColor: const Color(0xff16a34a),
+                    iconBg: const Color(0xfff0fdf4),
+                  ),
+                  _infoCard(
+                    Icons.business_center_outlined,
+                    'Department',
+                    _staff.department,
+                    iconColor: const Color(0xffd97706),
+                    iconBg: _isDark
+                        ? const Color(0xff2a2008)
+                        : const Color(0xfffffbeb),
+                  ),
+                  _infoCard(
+                    Icons.work_outline,
+                    'Work Mode',
+                    widget.workMode,
+                    iconColor: const Color(0xff4f46e5),
+                    iconBg: const Color(0xffeef2ff),
+                  ),
+                  if (widget.workMode == 'Work From Home' &&
+                      widget.workLocation != null)
+                    _infoCard(
+                      Icons.location_on_outlined,
+                      'Location',
+                      widget.workLocation!,
+                      iconColor: const Color(0xff0284c7),
+                      iconBg: const Color(0xfff0f9ff),
+                    ),
+                ];
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: cards
+                      .map((card) => SizedBox(width: cardWidth, child: card))
+                      .toList(),
+                );
               },
             ),
           ],

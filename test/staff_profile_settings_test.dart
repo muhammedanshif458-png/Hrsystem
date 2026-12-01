@@ -95,8 +95,8 @@ void main() {
       expect(find.text('rohan.sharma@lysoftware.com'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
       expect(find.text('+91 98765 43210'), findsOneWidget);
-      expect(find.text('Address'), findsOneWidget);
-      expect(find.text('Bangalore, Karnataka, India'), findsOneWidget);
+      expect(find.text('Address'), findsNothing);
+      expect(find.text('Bangalore, Karnataka, India'), findsNothing);
       expect(find.text('Department'), findsOneWidget);
       expect(find.text('Work Mode'), findsOneWidget);
       expect(find.text('Office'), findsOneWidget);

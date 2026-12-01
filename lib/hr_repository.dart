@@ -526,6 +526,12 @@ class HRRepositoryImpl implements HRRepository {
         final rawShift = data['shift']?.toString();
         final rawDepartment =
             data is Map ? data['department'] ?? data['departmentName'] : null;
+        final profileEmail = data is Map
+            ? (data['email'] ?? data['workEmail'])?.toString().trim()
+            : null;
+        final profilePhone = data is Map
+            ? (data['phoneNumber'] ?? data['phone'])?.toString().trim()
+            : null;
         final resolvedDepartment = rawDepartment is Map
             ? (rawDepartment['name'] ??
                         rawDepartment['departmentName'] ??
@@ -538,6 +544,12 @@ class HRRepositoryImpl implements HRRepository {
         final updatedStaff = currentUser.value?.copyWith(
               id: data['employeeId'] ?? currentUser.value?.id,
               name: data['firstName'] ?? currentUser.value?.name,
+              email: profileEmail?.isNotEmpty == true
+                  ? profileEmail
+                  : currentUser.value?.email,
+              phoneNumber: profilePhone?.isNotEmpty == true
+                  ? profilePhone
+                  : currentUser.value?.phoneNumber,
               department: resolvedDepartment.isNotEmpty
                   ? resolvedDepartment
                   : currentUser.value?.department ?? '',
@@ -549,6 +561,8 @@ class HRRepositoryImpl implements HRRepository {
             Staff(
               id: data['employeeId'] ?? '',
               name: data['firstName'] ?? '',
+              email: profileEmail ?? '',
+              phoneNumber: profilePhone ?? '',
               department: resolvedDepartment,
               schedule: rawSchedule is Map
                   ? Map<String, dynamic>.from(rawSchedule)
