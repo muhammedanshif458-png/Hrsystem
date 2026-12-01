@@ -1012,15 +1012,24 @@ class DailyUpdate {
     final id = json['_id']?.toString() ?? json['id']?.toString() ?? '';
     final staffId =
         json['employee']?.toString() ?? json['staffId']?.toString() ?? '';
-    final rawDate = json['date'] ?? json['createdAt'];
-    String date = '';
-    DateTime? createdAt;
-    if (rawDate != null && rawDate.toString().isNotEmpty) {
-      createdAt = DateTime.tryParse(rawDate.toString())?.toLocal();
-      date = createdAt != null
-          ? '${createdAt.year.toString().padLeft(4, '0')}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')}'
-          : rawDate.toString();
+    // `createdAt` is the real submission timestamp; `date` is only the work
+    // day (YYYY-MM-DD). Using `date` as the time showed "12:00 AM" for every
+    // update, so take the time from createdAt and the day from date.
+    final rawCreated = json['createdAt']?.toString() ?? '';
+    final rawDay = json['date']?.toString() ?? '';
+    DateTime? createdAt = DateTime.tryParse(rawCreated)?.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String dayOf(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
+    String date;
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(rawDay)) {
+      date = rawDay.substring(0, 10);
+    } else if (createdAt != null) {
+      date = dayOf(createdAt);
+    } else {
+      final parsed = DateTime.tryParse(rawDay)?.toLocal();
+      date = parsed != null ? dayOf(parsed) : rawDay;
     }
+    createdAt ??= DateTime.tryParse(rawDay)?.toLocal();
     return DailyUpdate(
       id: id,
       staffId: staffId,
