@@ -14,6 +14,8 @@ import 'storage/token_storage.dart';
 import 'date_time_utils.dart';
 export 'date_time_utils.dart' show getTimeBasedGreeting;
 
+part 'daily_update_feedback.dart';
+
 const _blue = Color(0xff2864e8);
 ThemeMode staffHubThemeMode = ThemeMode.light;
 
@@ -1694,6 +1696,25 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
     return latest.date == today ? latest : null;
   }
 
+  /// Unread HR feedback across the loaded updates (for the "All updates" badge).
+  int get _unreadFeedbackTotal => widget.repository.dailyUpdatesList.value
+      .fold<int>(0, (n, u) => n + u.unreadFeedbackCount);
+
+  Future<void> _openUpdateFeedback(DailyUpdate update) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => DailyUpdateDetailPage(
+          repository: widget.repository, updateId: update.id),
+    ));
+    if (mounted) unawaited(_refreshDailyUpdates());
+  }
+
+  Future<void> _openAllUpdates() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => DailyUpdatesFeedbackPage(repository: widget.repository),
+    ));
+    if (mounted) unawaited(_refreshDailyUpdates());
+  }
+
   Future<void> _editWorkUpdate() async {
     final existing = _todaysUpdate;
     final updated = await Navigator.of(context).push<_WorkUpdateResult>(
@@ -2299,7 +2320,62 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
                             style:
                                 TextStyle(fontSize: 10, color: _muted)))
                   ]),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _ReviewStatusChip(reviewed: _latestUpdate!.isReviewed),
+                      _UnreadFeedbackBadge(
+                          count: _latestUpdate!.unreadFeedbackCount,
+                          long: true),
+                    ],
+                  ),
                 ],
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 16,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_latestUpdate != null &&
+                        _latestUpdate!.id.isNotEmpty)
+                      TextButton.icon(
+                        key: const Key('view_update_feedback'),
+                        onPressed: () =>
+                            _openUpdateFeedback(_latestUpdate!),
+                        style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap),
+                        icon: Icon(Icons.forum_outlined,
+                            size: 15, color: _ink),
+                        label: Text(
+                            _latestUpdate!.commentCount > 0
+                                ? 'View HR feedback (${_latestUpdate!.commentCount})'
+                                : 'View HR feedback',
+                            style: TextStyle(fontSize: 12, color: _ink)),
+                      ),
+                    TextButton.icon(
+                      key: const Key('open_all_updates'),
+                      onPressed: _openAllUpdates,
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                      icon: Icon(Icons.history, size: 15, color: _ink),
+                      label: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('All updates',
+                            style: TextStyle(fontSize: 12, color: _ink)),
+                        if (_unreadFeedbackTotal > 0) ...[
+                          const SizedBox(width: 6),
+                          _UnreadFeedbackBadge(count: _unreadFeedbackTotal),
+                        ],
+                      ]),
+                    ),
+                  ],
+                ),
               ])),
       // ── Leave Request Update Card ────────────────────────────────────
       if (activeLeave != null && !isLeaveDismissed) ...[

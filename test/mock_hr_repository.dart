@@ -337,6 +337,116 @@ class MockHRRepository implements HRRepository {
     return update;
   }
 
+  // ── Daily update review & HR feedback (in-memory) ──
+  /// Comments per update id; tests can seed HR comments here.
+  final Map<String, List<DailyUpdateComment>> mockComments = {};
+  final Set<String> seenUpdateIds = {};
+  int _commentSeq = 0;
+
+  DailyUpdate _withFeedback(DailyUpdate u) {
+    final list = mockComments[u.id] ?? const <DailyUpdateComment>[];
+    final hasHr = list.any((c) => c.isFromHR);
+    return u.copyWith(
+      comments: list,
+      commentCount: list.length,
+      canReply: hasHr,
+      reviewStatus: hasHr ? 'REVIEWED' : u.reviewStatus,
+      unreadFeedbackCount: seenUpdateIds.contains(u.id)
+          ? 0
+          : list.where((c) => c.isFromHR).length,
+    );
+  }
+
+  @override
+  Future<List<DailyUpdate>> fetchMyDailyUpdates({String? reviewStatus}) async {
+    final all = dailyUpdatesList.value.map(_withFeedback).toList();
+    if (reviewStatus == null || reviewStatus.isEmpty) return all;
+    return all.where((u) => u.reviewStatus == reviewStatus).toList();
+  }
+
+  @override
+  Future<DailyUpdate> fetchDailyUpdate(String id) async {
+    final u = dailyUpdatesList.value.firstWhere((u) => u.id == id,
+        orElse: () => throw Exception('Daily update not found'));
+    return _withFeedback(u);
+  }
+
+  @override
+  Future<List<DailyUpdateComment>> fetchDailyUpdateComments(String id) async =>
+      List.of(mockComments[id] ?? const <DailyUpdateComment>[]);
+
+  @override
+  Future<DailyUpdateComment> replyToDailyUpdate(String id, String text,
+      {String? parentId}) async {
+    final list = mockComments.putIfAbsent(id, () => []);
+    if (!list.any((c) => c.isFromHR)) {
+      throw Exception('You can reply only after HR has commented on this update.');
+    }
+    if (text.trim().isEmpty) throw Exception('Please type a reply first.');
+    final c = DailyUpdateComment(
+      id: 'mock_c_${++_commentSeq}',
+      parentId: parentId,
+      text: text.trim(),
+      authorId: currentUser.value?.id ?? 'staff_test',
+      authorName: currentUser.value?.name ?? 'Test Staff',
+      authorRole: 'STAFF',
+      createdAt: DateTime.now(),
+    );
+    list.add(c);
+    return c;
+  }
+
+  @override
+  Future<DailyUpdateComment> editDailyUpdateReply(
+      String id, String commentId, String text) async {
+    final list = mockComments[id] ?? [];
+    final i = list.indexWhere((c) => c.id == commentId);
+    if (i == -1) throw Exception('Comment not found');
+    final old = list[i];
+    final updated = DailyUpdateComment(
+      id: old.id,
+      parentId: old.parentId,
+      text: text.trim(),
+      authorId: old.authorId,
+      authorName: old.authorName,
+      authorRole: old.authorRole,
+      isEdited: true,
+      createdAt: old.createdAt,
+    );
+    list[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteDailyUpdateReply(String id, String commentId) async {
+    mockComments[id]?.removeWhere((c) => c.id == commentId);
+  }
+
+  @override
+  Future<void> markDailyUpdateFeedbackSeen(String id) async {
+    seenUpdateIds.add(id);
+    final current = dailyUpdatesList.value;
+    final i = current.indexWhere((u) => u.id == id);
+    if (i != -1) {
+      dailyUpdatesList.value = [...current]
+        ..[i] = current[i].copyWith(unreadFeedbackCount: 0);
+    }
+  }
+
+  @override
+  Future<DailyUpdateSummary> fetchDailyUpdateSummary() async {
+    final all = dailyUpdatesList.value.map(_withFeedback).toList();
+    final unread = all.fold<int>(0, (n, u) => n + u.unreadFeedbackCount);
+    return DailyUpdateSummary(
+      totalUpdates: all.length,
+      pending: all.where((u) => !u.isReviewed).length,
+      reviewed: all.where((u) => u.isReviewed).length,
+      unreadFeedback: unread,
+      updatesWithUnreadFeedback:
+          all.where((u) => u.unreadFeedbackCount > 0).length,
+    );
+  }
+
   @override
   Future<DailyUpdate> updateDailyUpdate(
       String id, String title, String text) async {
