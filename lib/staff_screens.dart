@@ -3307,62 +3307,77 @@ class _PunchPageState extends State<_PunchPage> {
         0;
     final totalBreakMinutes = (totalBreakSeconds / 60).round();
 
-    // Compute Weekly Statistics
-    double weeklyHours = 0.0;
+    // Summary cards use timestamp-backed attendance data only. Bound this
+    // week's intervals to Monday 00:00 through next Monday 00:00 so records
+    // from previous weeks never carry into the current total.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final weekStart = today.subtract(Duration(days: today.weekday - 1));
+    final weekEnd = weekStart.add(const Duration(days: 7));
+    var weeklySeconds = 0;
     int checkInTotalMinutes = 0;
     int checkInCount = 0;
-    int onTimeCount = 0;
-    final totalRecords = widget.attendanceRecords.length;
 
     for (final rec in widget.attendanceRecords) {
-      if (rec.workedDuration.isNotEmpty) {
-        final hMatch = RegExp(r'(\d+)h').firstMatch(rec.workedDuration);
-        final mMatch = RegExp(r'(\d+)m').firstMatch(rec.workedDuration);
-        final h = hMatch != null ? int.tryParse(hMatch.group(1)!) ?? 0 : 0;
-        final m = mMatch != null ? int.tryParse(mMatch.group(1)!) ?? 0 : 0;
-        weeklyHours += h + (m / 60.0);
-      } else if (rec.checkInAt != null && rec.checkOutAt != null) {
-        final dur = rec.checkOutAt!.difference(rec.checkInAt!) -
-            Duration(seconds: rec.totalBreakSeconds);
-        if (!dur.isNegative) weeklyHours += dur.inMinutes / 60.0;
-      }
-
-      DateTime? checkInDt = rec.checkInAt;
-      if (checkInDt == null && rec.checkInTime.isNotEmpty) {
-        final timeMatch =
-            RegExp(r'(\d+):(\d+)\s*(AM|PM)?', caseSensitive: false)
-                .firstMatch(rec.checkInTime);
-        if (timeMatch != null) {
-          var hr = int.tryParse(timeMatch.group(1)!) ?? 0;
-          final min = int.tryParse(timeMatch.group(2)!) ?? 0;
-          final amPm = timeMatch.group(3)?.toUpperCase();
-          if (amPm == 'PM' && hr < 12) hr += 12;
-          if (amPm == 'AM' && hr == 12) hr = 0;
-          checkInTotalMinutes += (hr * 60 + min);
-          checkInCount++;
+      final checkIn = rec.checkInAt;
+      if (checkIn == null) continue;
+      final checkOut = rec.checkOutAt ?? (rec.isOngoing ? now : null);
+      if (checkOut != null && checkOut.isAfter(checkIn)) {
+        final intervalStart = checkIn.isAfter(weekStart) ? checkIn : weekStart;
+        final intervalEnd = checkOut.isBefore(weekEnd) ? checkOut : weekEnd;
+        if (intervalEnd.isAfter(intervalStart)) {
+          var grossSeconds = intervalEnd.difference(intervalStart).inSeconds;
+          var breakSeconds = 0;
+          if (rec.breaks.isNotEmpty) {
+            for (final item in rec.breaks) {
+              final breakStart = item.startTime.isAfter(intervalStart)
+                  ? item.startTime
+                  : intervalStart;
+              final rawBreakEnd = item.endTime ?? now;
+              final breakEnd = rawBreakEnd.isBefore(intervalEnd)
+                  ? rawBreakEnd
+                  : intervalEnd;
+              if (breakEnd.isAfter(breakStart)) {
+                breakSeconds += breakEnd.difference(breakStart).inSeconds;
+              }
+            }
+          } else {
+            // Older API records may expose only an aggregate break duration.
+            breakSeconds = rec.totalBreakSeconds > 0
+                ? rec.totalBreakSeconds
+                : (rec.totalBreakMinutes ?? 0) * 60;
+            if (rec.breakStartedAt != null && rec.breaks.isEmpty) {
+              breakSeconds += now.difference(rec.breakStartedAt!).inSeconds;
+            }
+          }
+          weeklySeconds += (grossSeconds - breakSeconds).clamp(0, grossSeconds);
         }
-      } else if (checkInDt != null) {
-        checkInTotalMinutes += (checkInDt.hour * 60 + checkInDt.minute);
-        checkInCount++;
       }
 
-      if (!rec.isLate) {
-        onTimeCount++;
+      // Average first check-in for this month requires an actual parsed
+      // timestamp; display strings can be stale or ambiguous.
+      if (checkIn.year == now.year && checkIn.month == now.month) {
+        checkInTotalMinutes += checkIn.hour * 60 + checkIn.minute;
+        checkInCount++;
       }
     }
 
-    final weeklyHoursStr = weeklyHours > 0
-        ? '${weeklyHours.toStringAsFixed(1)} hrs'
-        : '24.5 hrs';
+    final weeklyHoursStr =
+        '${(weeklySeconds / 3600).toStringAsFixed(1)} hrs';
+    final averageCheckInMinute = checkInCount > 0
+        ? (checkInTotalMinutes / checkInCount).round()
+        : 0;
     final avgCheckInStr = checkInCount > 0
         ? TimeOfDay(
-                hour: (checkInTotalMinutes / checkInCount) ~/ 60,
-                minute: ((checkInTotalMinutes / checkInCount) % 60).round())
+                hour: (averageCheckInMinute ~/ 60) % 24,
+                minute: averageCheckInMinute % 60)
             .format(context)
-        : '10:30 AM';
-    final onTimeRateStr = totalRecords > 0
-        ? '${((onTimeCount / totalRecords) * 100).round()}%'
-        : '85%';
+        : '—';
+    // Attendance records include punctuality for days with a punch, but this
+    // API contract provides no complete working-day calendar (weekly offs,
+    // holidays and approved leave). A percentage cannot be calculated safely
+    // without its eligible-day denominator.
+    const onTimeRateStr = '—';
 
     return _ScrollPage(children: [
       const SizedBox(height: 12),
@@ -10674,25 +10689,6 @@ class _ProfilePageState extends State<_ProfilePage> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          OutlinedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Downloading employee profile summary...')),
-              );
-            },
-            icon: Icon(Icons.description_outlined, size: 15, color: _ink),
-            label: Text(
-              'Download CV/ID',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _ink),
-            ),
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: _line),
-              backgroundColor: _surface,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
         ],
