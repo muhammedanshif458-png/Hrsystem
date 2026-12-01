@@ -1682,13 +1682,26 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
     return updates.first;
   }
 
-  Future<void> _editWorkUpdate() async {
+  /// Today's own update, if one exists. "Edit Update" edits this record in
+  /// place; with no update today the button adds a new one instead of
+  /// re-posting (duplicating) an older update.
+  DailyUpdate? get _todaysUpdate {
     final latest = _latestUpdate;
+    if (latest == null || latest.id.isEmpty) return null;
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final today = '${now.year}-${two(now.month)}-${two(now.day)}';
+    return latest.date == today ? latest : null;
+  }
+
+  Future<void> _editWorkUpdate() async {
+    final existing = _todaysUpdate;
     final updated = await Navigator.of(context).push<_WorkUpdateResult>(
       MaterialPageRoute(
         builder: (_) => _EditWorkUpdatePage(
-          initialTitle: latest?.title ?? '',
-          initialValue: latest?.updateText ?? '',
+          existingUpdateId: existing?.id,
+          initialTitle: existing?.title ?? '',
+          initialValue: existing?.updateText ?? '',
           repository: widget.repository,
           staffName: widget.staffName,
           department: widget.department,
@@ -2167,7 +2180,7 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
                           tapTargetSize:
                               MaterialTapTargetSize.shrinkWrap),
                       child: Text(
-                          _latestUpdate == null
+                          _todaysUpdate == null
                               ? 'Add Update  ›'
                               : 'Edit Update  ›',
                           style:
@@ -2397,12 +2410,15 @@ class _WorkUpdateResult {
 
 class _EditWorkUpdatePage extends StatefulWidget {
   const _EditWorkUpdatePage({
+    this.existingUpdateId,
     required this.initialTitle,
     required this.initialValue,
     required this.repository,
     this.staffName,
     this.department,
   });
+  /// Set when editing today's saved update (PUT); null creates a new one (POST).
+  final String? existingUpdateId;
   final String initialTitle;
   final String initialValue;
   final HRRepository repository;
@@ -2473,7 +2489,12 @@ class _EditWorkUpdatePageState extends State<_EditWorkUpdatePage> {
     }
     setState(() => _isSaving = true);
     try {
-      await widget.repository.submitDailyUpdate(title, text);
+      final existingId = widget.existingUpdateId;
+      if (existingId != null && existingId.isNotEmpty) {
+        await widget.repository.updateDailyUpdate(existingId, title, text);
+      } else {
+        await widget.repository.submitDailyUpdate(title, text);
+      }
       if (mounted) {
         Navigator.of(context).pop(_WorkUpdateResult(title, text));
       }

@@ -109,6 +109,7 @@ class ApiConfig {
 
   // ── DAILY UPDATE ENDPOINTS ────────────────────────────────────────────────
   static const String dailyUpdates = '/staff/daily-updates';
+  static String dailyUpdateById(String id) => '/staff/daily-updates/$id';
 
   // ── CHAT ENDPOINTS ────────────────────────────────────────────────────────
   static const String staffChatMessages = '/staff/chat/messages';

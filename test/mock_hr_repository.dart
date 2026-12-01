@@ -338,6 +338,24 @@ class MockHRRepository implements HRRepository {
   }
 
   @override
+  Future<DailyUpdate> updateDailyUpdate(
+      String id, String title, String text) async {
+    if (title.trim().isEmpty) {
+      throw Exception('Please enter a title for the update.');
+    }
+    if (text.trim().isEmpty) {
+      throw Exception('Please enter details for the update.');
+    }
+    final current = dailyUpdatesList.value;
+    final index = current.indexWhere((u) => u.id == id);
+    if (index == -1) throw Exception('Daily update not found');
+    final updated =
+        current[index].copyWith(title: title.trim(), updateText: text.trim());
+    dailyUpdatesList.value = [...current]..[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<List<StaffChatMessage>> fetchDepartmentMessages({
     String? departmentKey,
     int page = 1,

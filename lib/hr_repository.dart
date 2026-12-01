@@ -93,6 +93,9 @@ abstract class HRRepository {
   /// [title] and [text] are validated before sending.
   Future<DailyUpdate> submitDailyUpdate(String title, String text);
 
+  /// Edits one of the signed-in staff member's own daily updates in place.
+  Future<DailyUpdate> updateDailyUpdate(String id, String title, String text);
+
   /// Real-time department chat messages stream / value notifier
   ValueNotifier<List<StaffChatMessage>> get departmentChatMessages;
 
@@ -1415,6 +1418,63 @@ class HRRepositoryImpl implements HRRepository {
       rethrow;
     } catch (e) {
       debugPrint('submitDailyUpdate error: $e');
+      if (e is Exception) rethrow;
+      throw Exception(e.toString());
+    }
+  }
+
+  @override
+  Future<DailyUpdate> updateDailyUpdate(
+    String id,
+    String title,
+    String text,
+  ) async {
+    final trimmedTitle = title.trim();
+    final trimmedText = text.trim();
+    if (id.trim().isEmpty) {
+      throw Exception('Cannot edit an update that has not been saved yet.');
+    }
+    if (trimmedTitle.isEmpty) {
+      throw Exception('Please enter a title for the update.');
+    }
+    if (trimmedText.isEmpty) {
+      throw Exception('Please enter details for the update.');
+    }
+
+    try {
+      final response = await _api.put(
+        ApiConfig.dailyUpdateById(id.trim()),
+        body: {
+          'title': trimmedTitle,
+          'updateText': trimmedText,
+        },
+      );
+
+      if (response is Map && response['success'] == false) {
+        throw Exception(response['message']?.toString() ??
+            'Failed to save daily update.');
+      }
+
+      final rawData = response is Map && response.containsKey('data')
+          ? response['data']
+          : response;
+      if (rawData is! Map) {
+        throw const FormatException('Malformed daily update response.');
+      }
+
+      final update = DailyUpdate.fromJson(Map<String, dynamic>.from(rawData));
+      // Replace the edited item in place (no duplicate entry).
+      final current = dailyUpdatesList.value;
+      final index = current.indexWhere((u) => u.id == update.id);
+      dailyUpdatesList.value = index == -1
+          ? [update, ...current]
+          : [...current]..[index] = update;
+      return update;
+    } on ApiException catch (e) {
+      debugPrint('updateDailyUpdate ApiException: $e');
+      rethrow;
+    } catch (e) {
+      debugPrint('updateDailyUpdate error: $e');
       if (e is Exception) rethrow;
       throw Exception(e.toString());
     }
