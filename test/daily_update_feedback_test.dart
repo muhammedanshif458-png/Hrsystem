@@ -1,6 +1,6 @@
 // test/daily_update_feedback_test.dart
-// Staff side of daily-update review: status chip, unread badge, HR comment
-// thread, replies (only after HR commented), edit/delete own reply, filters.
+// Staff side of daily-update review: status chip, unread badge, read-only
+// HR comment/reply history, and filters.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,45 +111,51 @@ void main() {
     await _openFeedbackFromHome(tester);
     expect(find.textContaining('No feedback from HR yet'), findsOneWidget);
     expect(find.byKey(const Key('reply_input')), findsNothing);
+    expect(find.byKey(const Key('reply_send')), findsNothing);
   });
 
-  testWidgets('reply to HR, then edit and delete own reply', (tester) async {
+  testWidgets('feedback conversation is read-only and preserves reply history',
+      (tester) async {
     final repo = _repoWith(withHrComment: true);
+    final feedbackAt = DateTime(2026, 12, 1, 9, 15);
+    repo.mockComments['u1'] = [
+      DailyUpdateComment(
+        id: 'hr_c1',
+        text: 'Good work, please add tests.',
+        authorId: 'hr_1',
+        authorName: 'Hana HR',
+        authorRole: 'HR',
+        createdAt: feedbackAt,
+      ),
+      DailyUpdateComment(
+        id: 'staff_reply_1',
+        parentId: 'hr_c1',
+        text: 'Tests are added.',
+        authorId: 'staff_test',
+        authorName: 'Test Staff',
+        authorRole: 'STAFF',
+        createdAt: feedbackAt.add(const Duration(minutes: 10)),
+      ),
+    ];
     await tester.pumpWidget(_shell(repo));
     await tester.pump();
     await _openFeedbackFromHome(tester);
 
-    // Reply (attached to the HR comment)
-    await tester.enterText(
-        find.byKey(const Key('reply_input')), 'Okay, will do');
-    await tester.tap(find.byKey(const Key('reply_send')));
-    await tester.pumpAndSettle();
-    expect(find.text('Okay, will do'), findsOneWidget);
-    expect(find.text('You'), findsOneWidget);
-    final reply = repo.mockComments['u1']!.last;
-    expect(reply.parentId, 'hr_c1');
-
-    // Edit
-    await tester.tap(find.byKey(Key('reply_menu_${reply.id}')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byKey(const Key('edit_reply_input')), 'Okay, tests added');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Okay, tests added'), findsOneWidget);
-    expect(find.textContaining('edited'), findsOneWidget);
-
-    // Delete
-    await tester.tap(find.byKey(Key('reply_menu_${reply.id}')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Okay, tests added'), findsNothing);
+    expect(find.text('Reviewed'), findsOneWidget);
     expect(find.text('Good work, please add tests.'), findsOneWidget);
+    expect(find.text('Hana HR'), findsOneWidget);
+    expect(find.text('Tests are added.'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.byKey(const Key('reply_input')), findsNothing);
+    expect(find.byKey(const Key('reply_send')), findsNothing);
+    expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsNothing);
+    expect(find.textContaining('Replying to'), findsNothing);
+    expect(find.textContaining('Write a reply to HR'), findsNothing);
+    expect(find.text('Send'), findsNothing);
+    expect(find.text('Reply'), findsNothing);
+    expect(find.byKey(const Key('comment_hr_c1')), findsOneWidget);
+    expect(find.byKey(const Key('comment_staff_reply_1')), findsOneWidget);
+    expect(repo.mockComments['u1'], hasLength(2));
   });
 
   testWidgets('All updates page: counters and Pending/Reviewed filter',
