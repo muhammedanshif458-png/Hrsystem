@@ -999,6 +999,12 @@ class DailyUpdate {
     this.title = '',
     this.updateText = '',
     this.createdAt,
+    this.reviewStatus = 'PENDING',
+    this.reviewedAt,
+    this.commentCount = 0,
+    this.unreadFeedbackCount = 0,
+    this.canReply = false,
+    this.comments = const [],
   });
 
   final String id;
@@ -1007,6 +1013,20 @@ class DailyUpdate {
   final String title;
   final String updateText;
   final DateTime? createdAt;
+
+  /// HR review workflow: 'PENDING' or 'REVIEWED'.
+  final String reviewStatus;
+  final DateTime? reviewedAt;
+  final int commentCount;
+
+  /// HR comments the staff member has not opened yet.
+  final int unreadFeedbackCount;
+
+  /// True once HR has commented, so the staff member may reply.
+  final bool canReply;
+  final List<DailyUpdateComment> comments;
+
+  bool get isReviewed => reviewStatus == 'REVIEWED';
 
   factory DailyUpdate.fromJson(Map<String, dynamic> json) {
     final id = json['_id']?.toString() ?? json['id']?.toString() ?? '';
@@ -1030,6 +1050,14 @@ class DailyUpdate {
       date = parsed != null ? dayOf(parsed) : rawDay;
     }
     createdAt ??= DateTime.tryParse(rawDay)?.toLocal();
+    final rawComments = json['comments'];
+    final comments = rawComments is List
+        ? rawComments
+            .whereType<Map>()
+            .map((c) => DailyUpdateComment.fromJson(Map<String, dynamic>.from(c)))
+            .toList()
+        : const <DailyUpdateComment>[];
+    int asInt(dynamic v) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? 0;
     return DailyUpdate(
       id: id,
       staffId: staffId,
@@ -1037,6 +1065,17 @@ class DailyUpdate {
       title: json['title']?.toString() ?? '',
       updateText: json['updateText']?.toString() ?? '',
       createdAt: createdAt,
+      reviewStatus:
+          (json['reviewStatus']?.toString() ?? 'PENDING').toUpperCase(),
+      reviewedAt: DateTime.tryParse(json['reviewedAt']?.toString() ?? '')
+          ?.toLocal(),
+      commentCount: json.containsKey('commentCount')
+          ? asInt(json['commentCount'])
+          : comments.length,
+      unreadFeedbackCount: asInt(json['unreadFeedbackCount']),
+      canReply: json['canReply'] == true ||
+          comments.any((c) => c.isFromHR),
+      comments: comments,
     );
   }
 
@@ -1056,6 +1095,12 @@ class DailyUpdate {
     String? title,
     String? updateText,
     DateTime? createdAt,
+    String? reviewStatus,
+    DateTime? reviewedAt,
+    int? commentCount,
+    int? unreadFeedbackCount,
+    bool? canReply,
+    List<DailyUpdateComment>? comments,
   }) {
     return DailyUpdate(
       id: id ?? this.id,
@@ -1064,6 +1109,90 @@ class DailyUpdate {
       title: title ?? this.title,
       updateText: updateText ?? this.updateText,
       createdAt: createdAt ?? this.createdAt,
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
+      commentCount: commentCount ?? this.commentCount,
+      unreadFeedbackCount: unreadFeedbackCount ?? this.unreadFeedbackCount,
+      canReply: canReply ?? this.canReply,
+      comments: comments ?? this.comments,
+    );
+  }
+}
+
+// ─── DailyUpdateComment ───────────────────────────────────────────────────────
+
+/// HR feedback or a staff reply on a daily work update.
+class DailyUpdateComment {
+  const DailyUpdateComment({
+    required this.id,
+    this.parentId,
+    required this.text,
+    this.authorId = '',
+    this.authorName = '',
+    this.authorRole = '',
+    this.isEdited = false,
+    this.createdAt,
+  });
+
+  final String id;
+  final String? parentId;
+  final String text;
+  final String authorId;
+  final String authorName;
+
+  /// 'HR', 'SUPER_ADMIN' or 'STAFF'.
+  final String authorRole;
+  final bool isEdited;
+  final DateTime? createdAt;
+
+  bool get isFromHR => authorRole == 'HR' || authorRole == 'SUPER_ADMIN';
+
+  factory DailyUpdateComment.fromJson(Map<String, dynamic> json) {
+    final parent = json['parentId']?.toString();
+    return DailyUpdateComment(
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      parentId: (parent == null || parent.isEmpty) ? null : parent,
+      text: json['text']?.toString() ?? '',
+      authorId: json['authorId']?.toString() ?? '',
+      authorName: json['authorName']?.toString() ?? '',
+      authorRole: (json['authorRole']?.toString() ?? '').toUpperCase(),
+      isEdited: json['isEdited'] == true,
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '')?.toLocal(),
+    );
+  }
+}
+
+// ─── DailyUpdateSummary ───────────────────────────────────────────────────────
+
+/// Counters for the staff dashboard (GET /staff/daily-updates/feedback/summary).
+class DailyUpdateSummary {
+  const DailyUpdateSummary({
+    this.totalUpdates = 0,
+    this.pending = 0,
+    this.reviewed = 0,
+    this.unreadFeedback = 0,
+    this.updatesWithUnreadFeedback = 0,
+    this.lastFeedbackAt,
+  });
+
+  final int totalUpdates;
+  final int pending;
+  final int reviewed;
+  final int unreadFeedback;
+  final int updatesWithUnreadFeedback;
+  final DateTime? lastFeedbackAt;
+
+  factory DailyUpdateSummary.fromJson(Map<String, dynamic> json) {
+    int asInt(dynamic v) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? 0;
+    return DailyUpdateSummary(
+      totalUpdates: asInt(json['totalUpdates']),
+      pending: asInt(json['pending']),
+      reviewed: asInt(json['reviewed']),
+      unreadFeedback: asInt(json['unreadFeedback']),
+      updatesWithUnreadFeedback: asInt(json['updatesWithUnreadFeedback']),
+      lastFeedbackAt:
+          DateTime.tryParse(json['lastFeedbackAt']?.toString() ?? '')?.toLocal(),
     );
   }
 }

@@ -96,6 +96,24 @@ abstract class HRRepository {
   /// Edits one of the signed-in staff member's own daily updates in place.
   Future<DailyUpdate> updateDailyUpdate(String id, String title, String text);
 
+  // ── Daily update review & HR feedback ──
+  /// Own updates with review status, comments and unread count.
+  /// [reviewStatus] is 'PENDING', 'REVIEWED' or null for all.
+  Future<List<DailyUpdate>> fetchMyDailyUpdates({String? reviewStatus});
+  Future<DailyUpdate> fetchDailyUpdate(String id);
+  Future<List<DailyUpdateComment>> fetchDailyUpdateComments(String id);
+
+  /// Reply to HR (allowed only after HR has commented on the update).
+  Future<DailyUpdateComment> replyToDailyUpdate(String id, String text,
+      {String? parentId});
+  Future<DailyUpdateComment> editDailyUpdateReply(
+      String id, String commentId, String text);
+  Future<void> deleteDailyUpdateReply(String id, String commentId);
+
+  /// Clears the unread HR feedback badge for one update.
+  Future<void> markDailyUpdateFeedbackSeen(String id);
+  Future<DailyUpdateSummary> fetchDailyUpdateSummary();
+
   /// Real-time department chat messages stream / value notifier
   ValueNotifier<List<StaffChatMessage>> get departmentChatMessages;
 
@@ -1478,6 +1496,124 @@ class HRRepositoryImpl implements HRRepository {
       if (e is Exception) rethrow;
       throw Exception(e.toString());
     }
+  }
+
+  // ── Daily update review & HR feedback ───────────────────────────────────
+
+  dynamic _dataOf(dynamic response, String fallbackError) {
+    if (response is Map && response['success'] == false) {
+      throw Exception(response['message']?.toString() ?? fallbackError);
+    }
+    return response is Map && response.containsKey('data')
+        ? response['data']
+        : response;
+  }
+
+  @override
+  Future<List<DailyUpdate>> fetchMyDailyUpdates({String? reviewStatus}) async {
+    final response = await _api.get(
+      ApiConfig.dailyUpdates,
+      queryParams: {
+        'limit': 100,
+        if (reviewStatus != null && reviewStatus.isNotEmpty)
+          'reviewStatus': reviewStatus,
+      },
+    );
+    final raw = _dataOf(response, 'Failed to load daily updates.');
+    if (raw is! List) {
+      throw const FormatException('Malformed daily updates response.');
+    }
+    return raw
+        .whereType<Map>()
+        .map((e) => DailyUpdate.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  @override
+  Future<DailyUpdate> fetchDailyUpdate(String id) async {
+    final raw = _dataOf(await _api.get(ApiConfig.dailyUpdateById(id)),
+        'Failed to load the daily update.');
+    if (raw is! Map) {
+      throw const FormatException('Malformed daily update response.');
+    }
+    return DailyUpdate.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<List<DailyUpdateComment>> fetchDailyUpdateComments(String id) async {
+    final raw = _dataOf(await _api.get(ApiConfig.dailyUpdateComments(id)),
+        'Failed to load comments.');
+    if (raw is! List) {
+      throw const FormatException('Malformed comments response.');
+    }
+    return raw
+        .whereType<Map>()
+        .map((e) => DailyUpdateComment.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  DailyUpdateComment _commentFrom(dynamic response, String fallbackError) {
+    final raw = _dataOf(response, fallbackError);
+    if (raw is! Map) {
+      throw const FormatException('Malformed comment response.');
+    }
+    return DailyUpdateComment.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  String _requireText(String text) {
+    final t = text.trim();
+    if (t.isEmpty) throw Exception('Please type a reply first.');
+    return t;
+  }
+
+  @override
+  Future<DailyUpdateComment> replyToDailyUpdate(String id, String text,
+      {String? parentId}) async {
+    final body = <String, dynamic>{
+      'text': _requireText(text),
+      if (parentId != null && parentId.isNotEmpty) 'parentId': parentId,
+    };
+    return _commentFrom(
+        await _api.post(ApiConfig.dailyUpdateComments(id), body: body),
+        'Failed to send reply.');
+  }
+
+  @override
+  Future<DailyUpdateComment> editDailyUpdateReply(
+      String id, String commentId, String text) async {
+    return _commentFrom(
+        await _api.put(ApiConfig.dailyUpdateComment(id, commentId),
+            body: {'text': _requireText(text)}),
+        'Failed to update reply.');
+  }
+
+  @override
+  Future<void> deleteDailyUpdateReply(String id, String commentId) async {
+    _dataOf(await _api.delete(ApiConfig.dailyUpdateComment(id, commentId)),
+        'Failed to delete reply.');
+  }
+
+  @override
+  Future<void> markDailyUpdateFeedbackSeen(String id) async {
+    _dataOf(await _api.post(ApiConfig.dailyUpdateFeedbackSeen(id)),
+        'Failed to mark feedback as seen.');
+    // Keep the home card badge in sync without another request.
+    final current = dailyUpdatesList.value;
+    final index = current.indexWhere((u) => u.id == id);
+    if (index != -1 && current[index].unreadFeedbackCount != 0) {
+      dailyUpdatesList.value = [...current]
+        ..[index] = current[index].copyWith(unreadFeedbackCount: 0);
+    }
+  }
+
+  @override
+  Future<DailyUpdateSummary> fetchDailyUpdateSummary() async {
+    final raw = _dataOf(await _api.get(ApiConfig.dailyUpdateSummary),
+        'Failed to load summary.');
+    if (raw is! Map) {
+      throw const FormatException('Malformed summary response.');
+    }
+    return DailyUpdateSummary.fromJson(Map<String, dynamic>.from(raw));
   }
 
   @override
