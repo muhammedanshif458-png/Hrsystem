@@ -3,7 +3,7 @@
 //   • DailyUpdatesFeedbackPage – own updates with review status, unread HR
 //     feedback badges, PENDING/REVIEWED filter and dashboard counters.
 //   • DailyUpdateDetailPage – one update with the HR comment thread; the staff
-//     member can reply (after HR commented), edit or delete their own replies.
+//     member can read HR feedback and existing replies.
 // Part of staff_screens.dart so it shares the StaffHub theme colours.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -391,26 +391,15 @@ class DailyUpdateDetailPage extends StatefulWidget {
 }
 
 class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
-  final _replyController = TextEditingController();
   DailyUpdate? _update;
   List<DailyUpdateComment> _comments = const [];
   bool _loading = true;
-  bool _sending = false;
   String? _error;
-
-  /// HR comment the reply is attached to (defaults to the latest HR comment).
-  String? _replyToId;
 
   @override
   void initState() {
     super.initState();
     _load(markSeen: true);
-  }
-
-  @override
-  void dispose() {
-    _replyController.dispose();
-    super.dispose();
   }
 
   Future<void> _load({bool markSeen = false}) async {
@@ -441,100 +430,6 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  bool get _canReply => _comments.any((c) => c.isFromHR);
-
-  DailyUpdateComment? get _replyTarget {
-    final hr = _comments.where((c) => c.isFromHR).toList();
-    if (hr.isEmpty) return null;
-    return hr.firstWhere((c) => c.id == _replyToId, orElse: () => hr.last);
-  }
-
-  // Staff only see their own updates, and only the owner can reply on an
-  // update, so every STAFF comment here is the signed-in user's own reply.
-  bool _isMine(DailyUpdateComment c) => c.authorRole == 'STAFF';
-
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-
-  Future<void> _sendReply() async {
-    final text = _replyController.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    try {
-      await widget.repository.replyToDailyUpdate(widget.updateId, text,
-          parentId: _replyTarget?.id);
-      _replyController.clear();
-      _replyToId = null;
-      await _load();
-    } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  Future<void> _editReply(DailyUpdateComment c) async {
-    final controller = TextEditingController(text: c.text);
-    final newText = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit reply'),
-        content: TextField(
-          key: const Key('edit_reply_input'),
-          controller: controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 6,
-          maxLength: 2000,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              child: const Text('Save')),
-        ],
-      ),
-    );
-    // Dispose after the dialog's closing animation has finished with it.
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
-    if (newText == null || newText.isEmpty || newText == c.text) return;
-    try {
-      await widget.repository
-          .editDailyUpdateReply(widget.updateId, c.id, newText);
-      await _load();
-    } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
-    }
-  }
-
-  Future<void> _deleteReply(DailyUpdateComment c) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete reply?'),
-        content: const Text('This reply will be removed for you and HR.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete',
-                  style: TextStyle(color: Color(0xffdc2626)))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    try {
-      await widget.repository.deleteDailyUpdateReply(widget.updateId, c.id);
-      await _load();
-    } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -596,7 +491,7 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                               const SizedBox(height: 10),
                               if (_comments.isEmpty)
                                 Text(
-                                  'No feedback from HR yet. You can reply once HR comments on this update.',
+                                  'No feedback from HR yet.',
                                   style: TextStyle(fontSize: 13, color: _muted),
                                 )
                               else
@@ -607,7 +502,6 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                         ),
                       ),
                     ),
-                    if (_canReply) _buildComposer(),
                   ],
                 ),
     );
@@ -647,7 +541,6 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
 
   Widget _buildComment(DailyUpdateComment c, int depth) {
     final fromHr = c.isFromHR;
-    final mine = !fromHr && _isMine(c);
     final accent = fromHr ? _primaryAccent : _muted;
     return Padding(
       key: Key('comment_${c.id}'),
@@ -718,41 +611,9 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                             Text(c.text,
                                 style: TextStyle(
                                     fontSize: 13, height: 1.45, color: _ink)),
-                            if (fromHr && _canReply)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: TextButton(
-                                  style: TextButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(0, 28),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _replyToId = c.id),
-                                  child: Text('Reply',
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: _primaryAccent)),
-                                ),
-                              ),
                           ],
                         ),
                       ),
-                      if (mine)
-                        PopupMenuButton<String>(
-                          key: Key('reply_menu_${c.id}'),
-                          tooltip: 'Reply options',
-                          icon: Icon(Icons.more_vert, size: 18, color: _muted),
-                          onSelected: (v) =>
-                              v == 'edit' ? _editReply(c) : _deleteReply(c),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'edit', child: Text('Edit')),
-                            PopupMenuItem(
-                                value: 'delete', child: Text('Delete')),
-                          ],
-                        ),
                     ],
                   ),
                 ),
@@ -764,90 +625,4 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
     );
   }
 
-  Widget _buildComposer() {
-    final target = _replyTarget;
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: _surface,
-          border: Border(top: BorderSide(color: _line)),
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (target != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6, left: 4),
-                    child: Text(
-                      'Replying to ${target.authorName.isNotEmpty ? target.authorName : 'HR'}: "${target.text.length > 60 ? '${target.text.substring(0, 60)}…' : target.text}"',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: _muted),
-                    ),
-                  ),
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('reply_input'),
-                      controller: _replyController,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 2000,
-                      enabled: !_sending,
-                      style: TextStyle(fontSize: 14, color: _ink),
-                      decoration: InputDecoration(
-                        hintText: 'Write a reply to HR…',
-                        counterText: '',
-                        isDense: true,
-                        filled: true,
-                        fillColor: _cardAlt,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: _line),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: _line),
-                        ),
-                      ),
-                      onSubmitted: (_) => _sendReply(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 44,
-                    child: FilledButton(
-                      key: const Key('reply_send'),
-                      onPressed: _sending ? null : _sendReply,
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            _isDark ? _primaryAccent : Colors.black,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: _sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : const Text('Send'),
-                    ),
-                  ),
-                ]),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
