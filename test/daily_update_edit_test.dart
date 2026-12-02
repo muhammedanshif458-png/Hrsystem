@@ -143,4 +143,15 @@ void main() {
     expect(u.createdAt, expected);
     expect(u.createdAt!.hour == 0 && u.createdAt!.minute == 0, isFalse);
   });
+
+  test('fromJson does not invent submission time from the work date', () {
+    final update = DailyUpdate.fromJson({
+      '_id': 'u-no-created-at',
+      'date': '2026-12-01',
+      'title': 'Update',
+      'updateText': 'Details',
+    });
+    expect(update.createdAt, isNull);
+    expect(update.date, '2026-12-01');
+  });
 }

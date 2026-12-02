@@ -1049,7 +1049,6 @@ class DailyUpdate {
       final parsed = DateTime.tryParse(rawDay)?.toLocal();
       date = parsed != null ? dayOf(parsed) : rawDay;
     }
-    createdAt ??= DateTime.tryParse(rawDay)?.toLocal();
     final rawComments = json['comments'];
     final comments = rawComments is List
         ? rawComments

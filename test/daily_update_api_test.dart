@@ -80,11 +80,14 @@ void main() {
     });
     expect(authHeader, 'Bearer test-staff-token');
     expect(saved.id, 'created-1');
+    expect(saved.createdAt?.toUtc(), DateTime.parse('2026-10-23T10:00:00.000Z'));
 
     repository.dailyUpdatesList.value = [];
     await repository.fetchDailyUpdates();
     expect(repository.dailyUpdatesList.value, hasLength(1));
     expect(repository.dailyUpdatesList.value.single.title, 'Shift summary');
+    expect(repository.dailyUpdatesList.value.single.createdAt?.toUtc(),
+        DateTime.parse('2026-10-23T10:00:00.000Z'));
   });
 
   test('GET accepts an empty response list', () async {

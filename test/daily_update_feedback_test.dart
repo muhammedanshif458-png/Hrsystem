@@ -114,7 +114,7 @@ void main() {
     expect(find.byKey(const Key('reply_send')), findsNothing);
   });
 
-  testWidgets('feedback conversation is read-only and preserves reply history',
+  testWidgets('feedback conversation shows HR comments only and preserves reply history',
       (tester) async {
     final repo = _repoWith(withHrComment: true);
     final feedbackAt = DateTime(2026, 12, 1, 9, 15);
@@ -144,8 +144,8 @@ void main() {
     expect(find.text('Reviewed'), findsOneWidget);
     expect(find.text('Good work, please add tests.'), findsOneWidget);
     expect(find.text('Hana HR'), findsOneWidget);
-    expect(find.text('Tests are added.'), findsOneWidget);
-    expect(find.text('You'), findsOneWidget);
+    expect(find.text('Tests are added.'), findsNothing);
+    expect(find.text('You'), findsNothing);
     expect(find.byKey(const Key('reply_input')), findsNothing);
     expect(find.byKey(const Key('reply_send')), findsNothing);
     expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsNothing);
@@ -154,7 +154,7 @@ void main() {
     expect(find.text('Send'), findsNothing);
     expect(find.text('Reply'), findsNothing);
     expect(find.byKey(const Key('comment_hr_c1')), findsOneWidget);
-    expect(find.byKey(const Key('comment_staff_reply_1')), findsOneWidget);
+    expect(find.byKey(const Key('comment_staff_reply_1')), findsNothing);
     expect(repo.mockComments['u1'], hasLength(2));
   });
 
@@ -186,11 +186,9 @@ void main() {
             of: find.byKey(const Key('summary_total')),
             matching: find.text('2')),
         findsOneWidget);
-    expect(
-        find.descendant(
-            of: find.byKey(const Key('summary_unread')),
-            matching: find.text('1')),
-        findsOneWidget);
+    expect(find.text('New feedback'), findsNothing);
+    expect(find.byKey(const Key('summary_unread')), findsNothing);
+    expect(find.byKey(const Key('summary_total')), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Reviewed'));
     await tester.pumpAndSettle();

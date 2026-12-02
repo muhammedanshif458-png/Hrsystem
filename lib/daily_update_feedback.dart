@@ -2,8 +2,7 @@
 // Staff side of the daily-update review workflow:
 //   • DailyUpdatesFeedbackPage – own updates with review status, unread HR
 //     feedback badges, PENDING/REVIEWED filter and dashboard counters.
-//   • DailyUpdateDetailPage – one update with the HR comment thread; the staff
-//     member can read HR feedback and existing replies.
+//   • DailyUpdateDetailPage – one update with HR comments, displayed read-only.
 // Part of staff_screens.dart so it shares the StaffHub theme colours.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -31,6 +30,15 @@ String _feedbackDay(DailyUpdate u) {
 
 String _feedbackTime(BuildContext context, DateTime? t) =>
     t == null ? '' : TimeOfDay.fromDateTime(t).format(context);
+
+/// Format a persisted timestamp in India Standard Time, independent of device
+/// timezone and 12/24-hour locale preferences.
+String _submissionTime(DateTime? timestamp) {
+  if (timestamp == null) return '';
+  final india = timestamp.toUtc().add(const Duration(hours: 5, minutes: 30));
+  final hour = india.hour % 12 == 0 ? 12 : india.hour % 12;
+  return '${hour.toString().padLeft(2, '0')}:${india.minute.toString().padLeft(2, '0')} ${india.hour < 12 ? 'AM' : 'PM'}';
+}
 
 /// "Pending review" / "Reviewed" pill.
 class _ReviewStatusChip extends StatelessWidget {
@@ -237,10 +245,6 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
       tile('Pending', s?.pending, accent: const Color(0xffd97706)),
       const SizedBox(width: 8),
       tile('Reviewed', s?.reviewed, accent: const Color(0xff16a34a)),
-      const SizedBox(width: 8),
-      tile('New feedback', s?.unreadFeedback,
-          accent: (s?.unreadFeedback ?? 0) > 0 ? const Color(0xffdc2626) : null,
-          key: const Key('summary_unread')),
     ]);
   }
 
@@ -435,21 +439,12 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
 
   /// Top-level comments in order, each followed by its replies (one level).
   List<(DailyUpdateComment, int)> get _thread {
-    final ids = _comments.map((c) => c.id).toSet();
-    final roots =
-        _comments.where((c) => c.parentId == null || !ids.contains(c.parentId));
-    final out = <(DailyUpdateComment, int)>[];
-    void addWithReplies(DailyUpdateComment c, int depth) {
-      out.add((c, depth));
-      for (final r in _comments.where((x) => x.parentId == c.id)) {
-        addWithReplies(r, depth < 1 ? depth + 1 : 1);
-      }
-    }
-
-    for (final r in roots) {
-      addWithReplies(r, 0);
-    }
-    return out;
+    // Staff replies remain in the backend history but are hidden from this
+    // staff-facing view. HR feedback is shown as top-level read-only items.
+    return _comments
+        .where((comment) => comment.isFromHR)
+        .map((comment) => (comment, 0))
+        .toList(growable: false);
   }
 
   @override
@@ -489,7 +484,7 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                                       fontWeight: FontWeight.w700,
                                       color: _ink)),
                               const SizedBox(height: 10),
-                              if (_comments.isEmpty)
+                              if (_thread.isEmpty)
                                 Text(
                                   'No feedback from HR yet.',
                                   style: TextStyle(fontSize: 13, color: _muted),
@@ -528,7 +523,7 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
           ]),
           const SizedBox(height: 4),
           Text(
-            '${_feedbackDay(u)}${u.createdAt != null ? ' · ${_feedbackTime(context, u.createdAt)}' : ''}',
+            '${_feedbackDay(u)}${u.createdAt != null ? ' · ${_submissionTime(u.createdAt)}' : ''}',
             style: TextStyle(fontSize: 11, color: _muted),
           ),
           const SizedBox(height: 10),

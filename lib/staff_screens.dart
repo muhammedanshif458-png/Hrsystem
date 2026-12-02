@@ -2308,7 +2308,7 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
                     Flexible(
                         child: Text(
                             _latestUpdate!.createdAt != null
-                                ? 'Submitted at ${TimeOfDay.fromDateTime(_latestUpdate!.createdAt!).format(context)}'
+                                ? 'Submitted at ${_submissionTime(_latestUpdate!.createdAt)}'
                                 : 'Submitted',
                             overflow: TextOverflow.ellipsis,
                             style:
