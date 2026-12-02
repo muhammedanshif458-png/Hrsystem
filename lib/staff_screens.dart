@@ -5040,22 +5040,25 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
     try {
       await Future<void>.delayed(Duration.zero);
       if (!mounted) return;
+      final today = DateTime.now();
+      final startDay = DateTime(_startDate.year, _startDate.month, _startDate.day);
+      final endDay = DateTime(_endDate.year, _endDate.month, _endDate.day);
+      if (startDay.isAfter(endDay)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('From Date must be on or before To Date.')));
+        return;
+      }
+      final todayDay = DateTime(today.year, today.month, today.day);
+      final isRetrospective = startDay.isBefore(todayDay);
       final minimumNotice = switch (_type) {
         'Casual Leave' => 3,
         'Earned Leave' => 7,
         _ => 0,
       };
       final daysNotice = _type == 'Casual Leave'
-          ? _workingDaysBetween(DateTime.now(), _startDate)
-          : DateTime(_startDate.year, _startDate.month, _startDate.day)
-              .difference(DateTime.now().copyWith(
-                  hour: 0,
-                  minute: 0,
-                  second: 0,
-                  millisecond: 0,
-                  microsecond: 0))
-              .inDays;
-      if (minimumNotice > 0 && daysNotice < minimumNotice) {
+          ? _workingDaysBetween(todayDay, startDay)
+          : startDay.difference(todayDay).inDays;
+      if (!isRetrospective && minimumNotice > 0 && daysNotice < minimumNotice) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
                 '$_type must be requested $minimumNotice ${_type == 'Casual Leave' ? 'working' : 'calendar'} days in advance.')));
@@ -5209,8 +5212,8 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
     final selected = await showDatePicker(
       context: context,
       initialDate: start ? _startDate : _endDate,
-      firstDate: start ? DateTime.now() : _startDate,
-      lastDate: DateTime(2027, 12, 31),
+      firstDate: start ? DateTime(1900, 1, 1) : _startDate,
+      lastDate: DateTime(2100, 12, 31),
     );
     if (selected == null) return;
     setState(() {
