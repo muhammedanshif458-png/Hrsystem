@@ -1309,8 +1309,11 @@ class StaffChatMessage {
 
   /// Formatted time string (e.g. 09:12 AM)
   String get formattedTime {
-    final hour = timestamp.hour;
-    final minute = timestamp.minute.toString().padLeft(2, '0');
+    // Chat timestamps come from the API as UTC ISO-8601 values. Render them
+    // explicitly in India Standard Time instead of relying on device timezone.
+    final indiaTime = timestamp.toUtc().add(const Duration(hours: 5, minutes: 30));
+    final hour = indiaTime.hour;
+    final minute = indiaTime.minute.toString().padLeft(2, '0');
     final period = hour >= 12 ? 'PM' : 'AM';
     final standardHour = hour % 12 == 0 ? 12 : hour % 12;
     final hourStr = standardHour.toString().padLeft(2, '0');
@@ -1360,15 +1363,14 @@ class StaffChatMessage {
       deletedBy = rawDeleted.map((e) => e.toString()).toSet();
     }
 
-    DateTime parsedTime;
-    if (json['timestamp'] != null) {
-      parsedTime =
-          DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now();
-    } else if (json['createdAt'] != null) {
-      parsedTime =
-          DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now();
-    } else {
-      parsedTime = DateTime.now();
+    // createdAt is the backend creation time; timestamp is accepted for older
+    // API responses. Never substitute the device clock for missing/invalid data.
+    final rawTime = json['createdAt'] ?? json['timestamp'];
+    final parsedTime = DateTime.tryParse(rawTime?.toString() ?? '');
+    if (parsedTime == null) {
+      throw const FormatException(
+        'Department chat message is missing a valid createdAt/timestamp.',
+      );
     }
 
     return StaffChatMessage(

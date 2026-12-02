@@ -166,6 +166,20 @@ void main() {
       expect(msg.initials, 'VP');
     });
 
+    test('uses backend createdAt and formats UTC as India Standard Time', () {
+      final message = StaffChatMessage.fromJson({
+        '_id': 'utc_message',
+        'senderId': 'staff_vikram',
+        'departmentKey': 'tech',
+        'conversationType': 'DEPARTMENT',
+        'text': 'Timestamp check',
+        'createdAt': '2026-10-29T10:15:30.000Z',
+      });
+
+      expect(message.timestamp.toUtc(), DateTime.utc(2026, 10, 29, 10, 15, 30));
+      expect(message.formattedTime, '03:45 PM');
+    });
+
     test('identifies HR roles correctly', () {
       for (final role in ['HR', 'SUPER_ADMIN', 'ADMIN', 'HR MANAGER']) {
         final msg = StaffChatMessage(
@@ -196,6 +210,7 @@ void main() {
         '_id': 'gone',
         'departmentKey': 'tech',
         'conversationType': 'DEPARTMENT',
+        'createdAt': '2026-10-29T10:15:30.000Z',
         'text': 'private original content',
         'deletedForEveryone': true,
       });
@@ -207,6 +222,7 @@ void main() {
       final message = StaffChatMessage.fromJson({
         '_id': 'missing_type',
         'departmentKey': 'tech',
+        'createdAt': '2026-10-29T10:15:30.000Z',
         'text': 'unclassified payload',
       });
       expect(message.conversationType, isEmpty);

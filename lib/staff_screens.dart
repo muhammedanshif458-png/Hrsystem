@@ -7309,15 +7309,16 @@ class _ChatPageState extends State<_ChatPage> {
   }
 
   String _formatDateHeader(DateTime timestamp) {
-    if (timestamp.month == 9 && timestamp.day == 24) {
+    final indiaTime = timestamp.toUtc().add(const Duration(hours: 5, minutes: 30));
+    if (indiaTime.month == 9 && indiaTime.day == 24) {
       return 'Today, 24 Sep';
     }
     const months = [
       'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
       'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
     ];
-    final monthStr = months[timestamp.month - 1];
-    return '${timestamp.day} $monthStr ${timestamp.year}';
+    final monthStr = months[indiaTime.month - 1];
+    return '${indiaTime.day} $monthStr ${indiaTime.year}';
   }
 
   String _getInitials(String name) {
