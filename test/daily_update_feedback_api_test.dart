@@ -127,7 +127,7 @@ void main() {
       () async {
     api.responses[ApiConfig.dailyUpdateUnreadCount] = {
       'success': true,
-      'data': {'unreadCount': 3},
+      'data': {'unreadFeedbackCount': 3},
     };
     api.responses[ApiConfig.dailyUpdateSummary] = {
       'success': true,
@@ -147,6 +147,18 @@ void main() {
     expect(summary.newFeedback, 3);
     expect(api.gets, contains(ApiConfig.dailyUpdateUnreadCount));
     expect(api.gets, contains(ApiConfig.dailyUpdateSummary));
+  });
+
+  test('rejects the obsolete unreadCount key as malformed backend data',
+      () async {
+    api.responses[ApiConfig.dailyUpdateUnreadCount] = {
+      'success': true,
+      'data': {'unreadCount': 3},
+    };
+    await expectLater(
+      repository.fetchDailyUpdateUnreadCount(),
+      throwsA(isA<FormatException>()),
+    );
   });
 
   test('marks seen and supports empty conversations and API errors', () async {

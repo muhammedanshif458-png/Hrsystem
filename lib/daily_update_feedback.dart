@@ -401,6 +401,48 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
   String? _replyError;
   String? _seenError;
 
+  String _normaliseId(String? value) => (value ?? '').trim().toLowerCase();
+
+  bool _isOwnReply(DailyUpdateComment comment) {
+    if (comment.isFromHR || comment.isDeleted) return false;
+    final user = widget.repository.currentUser.value;
+    final authenticatedId = _normaliseId(user?.authUserId);
+    return authenticatedId.isNotEmpty &&
+        authenticatedId == _normaliseId(comment.authorId);
+  }
+
+  Future<void> _deleteReply(DailyUpdateComment comment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete for Everyone?'),
+        content: const Text(
+            'This reply will be replaced with “This message was deleted” for everyone.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: Key('confirm_delete_${comment.id}'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete for Everyone')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.repository
+          .deleteDailyUpdateReply(widget.updateId, comment.id);
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete reply: $e')),
+        );
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -744,10 +786,18 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                               ],
                             ),
                             const SizedBox(height: 4),
-                            Text(c.text,
+                            Text(
+                                c.isDeleted
+                                    ? 'This message was deleted'
+                                    : c.text,
                                 style: TextStyle(
-                                    fontSize: 13, height: 1.45, color: _ink)),
-                            if (fromHr && c.id.isNotEmpty) ...[
+                                    fontSize: 13,
+                                    height: 1.45,
+                                    color: _ink,
+                                    fontStyle: c.isDeleted
+                                        ? FontStyle.italic
+                                        : FontStyle.normal)),
+                            if (fromHr && !c.isDeleted && c.id.isNotEmpty) ...[
                               const SizedBox(height: 4),
                               TextButton.icon(
                                 key: Key('reply_to_${c.id}'),
@@ -765,6 +815,27 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                                 label: const Text('Reply'),
                               ),
                             ],
+                            if (_isOwnReply(c))
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: PopupMenuButton<String>(
+                                  key: Key('reply_menu_${c.id}'),
+                                  tooltip: 'Reply options',
+                                  onSelected: (value) {
+                                    if (value == 'delete') _deleteReply(c);
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Delete for Everyone'),
+                                    ),
+                                  ],
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.more_horiz, size: 18),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),

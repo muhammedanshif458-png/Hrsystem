@@ -1131,6 +1131,7 @@ class DailyUpdateComment {
     this.authorName = '',
     this.authorRole = '',
     this.isEdited = false,
+    this.isDeleted = false,
     this.createdAt,
   });
 
@@ -1143,6 +1144,7 @@ class DailyUpdateComment {
   /// 'HR', 'SUPER_ADMIN' or 'STAFF'.
   final String authorRole;
   final bool isEdited;
+  final bool isDeleted;
   final DateTime? createdAt;
 
   bool get isFromHR => authorRole == 'HR' || authorRole == 'SUPER_ADMIN';
@@ -1157,6 +1159,7 @@ class DailyUpdateComment {
       authorName: json['authorName']?.toString() ?? '',
       authorRole: (json['authorRole']?.toString() ?? '').toUpperCase(),
       isEdited: json['isEdited'] == true,
+      isDeleted: json['isDeleted'] == true,
       createdAt:
           DateTime.tryParse(json['createdAt']?.toString() ?? '')?.toLocal(),
     );

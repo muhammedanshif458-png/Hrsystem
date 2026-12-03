@@ -1618,7 +1618,9 @@ class HRRepositoryImpl implements HRRepository {
       await _api.get(ApiConfig.dailyUpdateUnreadCount),
       'Failed to load unread feedback count.',
     );
-    final value = raw is Map ? raw['unreadCount'] : raw;
+    // The backend returns { unreadFeedbackCount: n } inside its standard
+    // success/data envelope (not unreadCount).
+    final value = raw is Map ? raw['unreadFeedbackCount'] : raw;
     if (value is int && value >= 0) return value;
     if (value is num && value >= 0 && value == value.roundToDouble()) {
       return value.toInt();

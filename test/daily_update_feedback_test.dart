@@ -46,6 +46,12 @@ DailyUpdateComment _hr(String id, String text) => DailyUpdateComment(
 
 MockHRRepository _repoWith({bool withHrComment = false}) {
   final repo = MockHRRepository();
+  repo.currentUser.value = const Staff(
+    id: 'employee_staff',
+    authUserId: 'aabbccddeeff001122334455',
+    name: 'Test Staff',
+    email: 'test@example.com',
+  );
   repo.dailyUpdatesList.value = [
     DailyUpdate(
       id: 'u1',
@@ -160,7 +166,7 @@ void main() {
         id: 'staff_reply_1',
         parentId: 'hr_c1',
         text: 'Tests are added.',
-        authorId: 'staff_test',
+        authorId: 'AABBCCDDEEFF001122334455',
         authorName: 'Test Staff',
         authorRole: 'STAFF',
         createdAt: feedbackAt.add(const Duration(minutes: 10)),
@@ -187,11 +193,75 @@ void main() {
     expect(find.text('I added the requested tests.'), findsOneWidget);
     expect(repo.mockComments['u1']!.last.parentId, 'hr_c1');
     expect(repo.mockComments['u1']!.last.isFromHR, isFalse);
-    expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsNothing);
+    expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsOneWidget);
     expect(find.textContaining('Replying to'), findsNothing);
     expect(find.byKey(const Key('comment_hr_c1')), findsOneWidget);
     expect(find.byKey(const Key('comment_staff_reply_1')), findsOneWidget);
     expect(repo.mockComments['u1'], hasLength(3));
+  });
+
+  testWidgets('staff can delete own reply for everyone and sees tombstone',
+      (tester) async {
+    final repo = _repoWith(withHrComment: true);
+    repo.mockComments['u1'] = [
+      _hr('hr_c1', 'Please add tests.'),
+      DailyUpdateComment(
+        id: 'staff_reply_1',
+        parentId: 'hr_c1',
+        text: 'Tests are added.',
+        authorId: 'AABBCCDDEEFF001122334455',
+        authorName: 'Test Staff',
+        authorRole: 'STAFF',
+      ),
+      DailyUpdateComment(
+        id: 'other_reply',
+        parentId: 'hr_c1',
+        text: 'Different staff reply.',
+        authorId: 'some_other_user',
+        authorName: 'Other Staff',
+        authorRole: 'STAFF',
+      ),
+    ];
+    await tester.pumpWidget(_shell(repo));
+    await tester.pump();
+    await _openFeedbackFromHome(tester);
+
+    expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsOneWidget);
+    expect(find.byKey(const Key('reply_menu_other_reply')), findsNothing);
+    expect(find.byKey(const Key('reply_menu_hr_c1')), findsNothing);
+    await tester.tap(find.byKey(const Key('reply_menu_staff_reply_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete for Everyone'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete for Everyone?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm_delete_staff_reply_1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This message was deleted'), findsOneWidget);
+    expect(
+        repo.mockComments['u1']!
+            .singleWhere((c) => c.id == 'staff_reply_1')
+            .isDeleted,
+        isTrue);
+    expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsNothing);
+  });
+
+  test('repository refuses deleting HR and another users reply', () async {
+    final repo = _repoWith(withHrComment: true);
+    repo.mockComments['u1'] = [
+      _hr('hr_c1', 'HR feedback'),
+      DailyUpdateComment(
+        id: 'other_reply',
+        text: 'Reply from someone else',
+        authorId: 'other_user',
+        authorRole: 'STAFF',
+      ),
+    ];
+    await expectLater(
+        repo.deleteDailyUpdateReply('u1', 'hr_c1'), throwsException);
+    await expectLater(
+        repo.deleteDailyUpdateReply('u1', 'other_reply'), throwsException);
+    expect(repo.mockComments['u1'], hasLength(2));
   });
 
   testWidgets('All updates page: counters and Pending/Reviewed filter',

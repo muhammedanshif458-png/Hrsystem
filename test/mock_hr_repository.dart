@@ -345,15 +345,16 @@ class MockHRRepository implements HRRepository {
 
   DailyUpdate _withFeedback(DailyUpdate u) {
     final list = mockComments[u.id] ?? const <DailyUpdateComment>[];
-    final hasHr = list.any((c) => c.isFromHR);
+    final active = list.where((c) => !c.isDeleted).toList();
+    final hasHr = active.any((c) => c.isFromHR);
     return u.copyWith(
       comments: list,
-      commentCount: list.length,
+      commentCount: active.length,
       canReply: hasHr,
       reviewStatus: hasHr ? 'REVIEWED' : u.reviewStatus,
       unreadFeedbackCount: seenUpdateIds.contains(u.id)
           ? 0
-          : list.where((c) => c.isFromHR).length,
+          : active.where((c) => c.isFromHR).length,
     );
   }
 
@@ -379,7 +380,7 @@ class MockHRRepository implements HRRepository {
   Future<DailyUpdateComment> replyToDailyUpdate(String id, String text,
       {String? parentId}) async {
     final list = mockComments.putIfAbsent(id, () => []);
-    if (!list.any((c) => c.isFromHR)) {
+    if (!list.any((c) => c.isFromHR && !c.isDeleted)) {
       throw Exception('You can reply only after HR has commented on this update.');
     }
     if (text.trim().isEmpty) throw Exception('Please type a reply first.');
@@ -419,7 +420,27 @@ class MockHRRepository implements HRRepository {
 
   @override
   Future<void> deleteDailyUpdateReply(String id, String commentId) async {
-    mockComments[id]?.removeWhere((c) => c.id == commentId);
+    final list = mockComments[id];
+    final index = list?.indexWhere((c) => c.id == commentId) ?? -1;
+    if (index < 0) return;
+    final old = list![index];
+    final authorId = old.authorId.trim().toLowerCase();
+    final authUserId = currentUser.value?.authUserId?.trim().toLowerCase();
+    if (old.isFromHR ||
+        (authUserId?.isNotEmpty != true || authorId != authUserId)) {
+      throw Exception('Forbidden');
+    }
+    list[index] = DailyUpdateComment(
+      id: old.id,
+      parentId: old.parentId,
+      text: 'This message was deleted',
+      authorId: old.authorId,
+      authorName: old.authorName,
+      authorRole: old.authorRole,
+      isEdited: old.isEdited,
+      isDeleted: true,
+      createdAt: old.createdAt,
+    );
   }
 
   @override
