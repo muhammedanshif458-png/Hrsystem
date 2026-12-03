@@ -110,6 +110,8 @@ class ApiConfig {
   // ── DAILY UPDATE ENDPOINTS ────────────────────────────────────────────────
   static const String dailyUpdates = '/staff/daily-updates';
   static String dailyUpdateById(String id) => '/staff/daily-updates/$id';
+  static const String dailyUpdateUnreadCount =
+      '/staff/daily-updates/feedback/unread-count';
   static const String dailyUpdateSummary = '/staff/daily-updates/feedback/summary';
   static String dailyUpdateComments(String id) => '/staff/daily-updates/$id/comments';
   static String dailyUpdateComment(String id, String commentId) =>

@@ -434,6 +434,13 @@ class MockHRRepository implements HRRepository {
   }
 
   @override
+  Future<int> fetchDailyUpdateUnreadCount() async {
+    final updates = dailyUpdatesList.value.map(_withFeedback);
+    return updates.fold<int>(
+        0, (total, update) => total + update.unreadFeedbackCount);
+  }
+
+  @override
   Future<DailyUpdateSummary> fetchDailyUpdateSummary() async {
     final all = dailyUpdatesList.value.map(_withFeedback).toList();
     final unread = all.fold<int>(0, (n, u) => n + u.unreadFeedbackCount);
@@ -441,7 +448,7 @@ class MockHRRepository implements HRRepository {
       totalUpdates: all.length,
       pending: all.where((u) => !u.isReviewed).length,
       reviewed: all.where((u) => u.isReviewed).length,
-      unreadFeedback: unread,
+      newFeedback: unread,
       updatesWithUnreadFeedback:
           all.where((u) => u.unreadFeedbackCount > 0).length,
     );

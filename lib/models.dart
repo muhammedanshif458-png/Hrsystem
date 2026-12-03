@@ -1171,7 +1171,7 @@ class DailyUpdateSummary {
     this.totalUpdates = 0,
     this.pending = 0,
     this.reviewed = 0,
-    this.unreadFeedback = 0,
+    this.newFeedback = 0,
     this.updatesWithUnreadFeedback = 0,
     this.lastFeedbackAt,
   });
@@ -1179,7 +1179,8 @@ class DailyUpdateSummary {
   final int totalUpdates;
   final int pending;
   final int reviewed;
-  final int unreadFeedback;
+  final int newFeedback;
+  int get unreadFeedback => newFeedback;
   final int updatesWithUnreadFeedback;
   final DateTime? lastFeedbackAt;
 
@@ -1189,7 +1190,7 @@ class DailyUpdateSummary {
       totalUpdates: asInt(json['totalUpdates']),
       pending: asInt(json['pending']),
       reviewed: asInt(json['reviewed']),
-      unreadFeedback: asInt(json['unreadFeedback']),
+      newFeedback: asInt(json['newFeedback']),
       updatesWithUnreadFeedback: asInt(json['updatesWithUnreadFeedback']),
       lastFeedbackAt:
           DateTime.tryParse(json['lastFeedbackAt']?.toString() ?? '')?.toLocal(),
@@ -1283,12 +1284,16 @@ class StaffChatMessage {
   bool isSentBy(Staff? user) {
     // senderId is the original author identity used by the backend. Never
     // infer ownership from a display name, role, or related employee/user ref.
+    final messageSenderId = _normalizeChatSenderId(senderId);
+    final currentSenderId = _normalizeChatSenderId(user?.chatSenderId);
     return user != null &&
-        user.chatSenderId != null &&
-        user.chatSenderId!.isNotEmpty &&
-        senderId.isNotEmpty &&
-        senderId == user.chatSenderId;
+        messageSenderId.isNotEmpty &&
+        currentSenderId.isNotEmpty &&
+        messageSenderId == currentSenderId;
   }
+
+  static String _normalizeChatSenderId(String? value) =>
+      value?.trim().toLowerCase() ?? '';
 
   /// Checks if message is deleted for everyone or specifically for [userId]
   bool isHiddenFor(String? userId) {
@@ -1375,7 +1380,7 @@ class StaffChatMessage {
 
     return StaffChatMessage(
       id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
-      senderId: json['senderId']?.toString() ?? '',
+      senderId: _senderIdFromJson(json['senderId']),
       senderName: json['senderName']?.toString() ?? '',
       senderRole: json['senderRole']?.toString() ?? 'STAFF',
       senderUser: json['senderUser']?.toString(),
@@ -1393,6 +1398,13 @@ class StaffChatMessage {
       deletedForEveryone: json['deletedForEveryone'] == true,
       deletedByIds: deletedBy,
     );
+  }
+
+  static String _senderIdFromJson(dynamic rawSenderId) {
+    if (rawSenderId is Map) {
+      return (rawSenderId['_id'] ?? rawSenderId['id'])?.toString().trim() ?? '';
+    }
+    return rawSenderId?.toString().trim() ?? '';
   }
 
   Map<String, dynamic> toJson() => {

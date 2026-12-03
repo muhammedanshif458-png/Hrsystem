@@ -112,6 +112,7 @@ abstract class HRRepository {
 
   /// Clears the unread HR feedback badge for one update.
   Future<void> markDailyUpdateFeedbackSeen(String id);
+  Future<int> fetchDailyUpdateUnreadCount();
   Future<DailyUpdateSummary> fetchDailyUpdateSummary();
 
   /// Real-time department chat messages stream / value notifier
@@ -564,6 +565,10 @@ class HRRepositoryImpl implements HRRepository {
             : rawDepartment?.toString().trim() ?? '';
         final updatedStaff = currentUser.value?.copyWith(
               id: data['employeeId'] ?? currentUser.value?.id,
+              // /staff/profile returns the employee document. On restored
+              // sessions this Mongo _id is needed to match chat senderId.
+              chatSenderId:
+                  data['_id']?.toString() ?? currentUser.value?.chatSenderId,
               name: data['firstName'] ?? currentUser.value?.name,
               email: profileEmail?.isNotEmpty == true
                   ? profileEmail
@@ -581,6 +586,7 @@ class HRRepositoryImpl implements HRRepository {
             ) ??
             Staff(
               id: data['employeeId'] ?? '',
+              chatSenderId: data['_id']?.toString(),
               name: data['firstName'] ?? '',
               email: profileEmail ?? '',
               phoneNumber: profilePhone ?? '',
@@ -1604,6 +1610,20 @@ class HRRepositoryImpl implements HRRepository {
       dailyUpdatesList.value = [...current]
         ..[index] = current[index].copyWith(unreadFeedbackCount: 0);
     }
+  }
+
+  @override
+  Future<int> fetchDailyUpdateUnreadCount() async {
+    final raw = _dataOf(
+      await _api.get(ApiConfig.dailyUpdateUnreadCount),
+      'Failed to load unread feedback count.',
+    );
+    final value = raw is Map ? raw['unreadCount'] : raw;
+    if (value is int && value >= 0) return value;
+    if (value is num && value >= 0 && value == value.roundToDouble()) {
+      return value.toInt();
+    }
+    throw const FormatException('Malformed unread feedback count response.');
   }
 
   @override

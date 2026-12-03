@@ -97,8 +97,15 @@ class LeaveApis {
 class DailyUpdateApis {
   DailyUpdateApis._();
 
-  /// GET — my daily updates | POST — submit daily update
+  /// GET — own daily updates | POST — submit daily update
   static const String dailyUpdates = '/api/staff/daily-updates';
+  static String byId(String id) => '/api/staff/daily-updates/$id';
+  static String comments(String id) => '${byId(id)}/comments';
+  static String feedbackSeen(String id) => '${byId(id)}/feedback/seen';
+  static const String unreadFeedbackCount =
+      '/api/staff/daily-updates/feedback/unread-count';
+  static const String feedbackSummary =
+      '/api/staff/daily-updates/feedback/summary';
 }
 
 // ─── 6. DEPARTMENT CHAT ──────────────────────────────────────────────────────

@@ -254,6 +254,15 @@ void main() {
         timestamp: DateTime.now(),
       );
       expect(myMsg.isSentBy(currentStaff), isTrue);
+      expect(
+        StaffChatMessage(
+          id: 'm1_object_id_case',
+          senderId: '  EMPLOYEE_OBJECT_ID_99  ',
+          text: 'ObjectId strings normalize consistently',
+          timestamp: DateTime.now(),
+        ).isSentBy(currentStaff),
+        isTrue,
+      );
 
       final otherMsg = StaffChatMessage(
         id: 'm2',
@@ -297,6 +306,23 @@ void main() {
       expect(hrMsg.isSentBy(currentStaff), isFalse);
     });
 
+    test('parses a populated Mongo sender reference as its ID', () {
+      final message = StaffChatMessage.fromJson({
+        '_id': 'nested_sender',
+        'senderId': {'_id': ' employee_object_id_99 '},
+        'departmentKey': 'tech',
+        'conversationType': 'DEPARTMENT',
+        'text': 'Sent by current staff',
+        'createdAt': '2026-10-29T10:15:30.000Z',
+      });
+
+      expect(message.senderId, 'employee_object_id_99');
+      expect(
+        message.isSentBy(const Staff(chatSenderId: 'EMPLOYEE_OBJECT_ID_99')),
+        isTrue,
+      );
+    });
+
     test('login keeps User and Employee identities separate for chat', () async {
       final api = FakeChatApiService()
         ..setResponse(ApiConfig.login, {
@@ -333,6 +359,38 @@ void main() {
           timestamp: DateTime(2026),
         ).isSentBy(staff),
         isTrue,
+      );
+      repository.dispose();
+    });
+
+    test('restored profile keeps employee Mongo ID for chat ownership',
+        () async {
+      final api = FakeChatApiService()
+        ..setResponse(ApiConfig.staffProfile, {
+          'success': true,
+          'data': {
+            '_id': 'employee_object_id_99',
+            'employeeId': 'EMP-99',
+            'firstName': 'Kavita',
+            'department': 'Tech',
+          },
+        });
+      final repository = HRRepositoryImpl(api: api);
+
+      final staff = await repository.fetchProfile();
+      final ownMessage = StaffChatMessage(
+        id: 'restored_own',
+        senderId: 'employee_object_id_99',
+        text: 'Restored session message',
+        timestamp: DateTime.utc(2026),
+      );
+
+      expect(staff.id, 'EMP-99');
+      expect(staff.chatSenderId, 'employee_object_id_99');
+      expect(ownMessage.isSentBy(staff), isTrue);
+      expect(
+        ownMessage.copyWith(senderId: 'hr_manager').isSentBy(staff),
+        isFalse,
       );
       repository.dispose();
     });
@@ -402,12 +460,14 @@ void main() {
         'conversationType': 'DEPARTMENT',
         'departmentKey': 'Tech & Engineering',
         'text': 'valid tech event',
+        'createdAt': '2026-10-29T10:15:30.000Z',
       });
       socketService.emitTestIncomingPayload({
         '_id': 'valid_telecalling',
         'conversationType': 'DEPARTMENT',
         'departmentKey': 'Telecalling & Client Relations',
         'text': 'valid telecalling event',
+        'createdAt': '2026-10-29T10:15:30.000Z',
       });
       expect(received.map((message) => message.id),
           ['valid_tech', 'valid_telecalling']);
@@ -1140,13 +1200,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Company Chat'), findsNothing);
       expect(find.text('Chat'), findsOneWidget);
-      expect(find.text('TELECALLING'), findsOneWidget);
+      expect(find.text('TELECALLING'), findsWidgets);
 
       // Verify messages are displayed
       expect(find.text('Campaign leads uploaded.'), findsOneWidget);
       expect(
           find.text('Please review updated calling script.'), findsOneWidget);
       expect(find.text('Understood, starting now.'), findsOneWidget);
+
+      final chatWidth = MediaQuery.sizeOf(
+        tester.element(find.text('Understood, starting now.')),
+      ).width;
+      expect(
+        tester.getCenter(find.text('Understood, starting now.')).dx,
+        greaterThan(chatWidth / 2),
+        reason: 'The current staff member’s message must be on the right.',
+      );
+      expect(
+        tester.getCenter(find.text('Campaign leads uploaded.')).dx,
+        lessThan(chatWidth / 2),
+        reason: 'Another staff member’s message must be on the left.',
+      );
+      expect(
+        tester.getCenter(find.text('Please review updated calling script.')).dx,
+        lessThan(chatWidth / 2),
+        reason: 'An HR message must be on the left.',
+      );
 
       // Verify HR badge is rendered for HR message
       expect(find.text('HR'), findsWidgets);

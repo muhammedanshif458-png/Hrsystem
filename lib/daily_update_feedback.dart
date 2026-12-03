@@ -238,8 +238,8 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
       const SizedBox(width: 8),
       tile('Reviewed', s?.reviewed, accent: const Color(0xff16a34a)),
       const SizedBox(width: 8),
-      tile('New feedback', s?.unreadFeedback,
-          accent: (s?.unreadFeedback ?? 0) > 0 ? const Color(0xffdc2626) : null,
+      tile('New feedback', s?.newFeedback,
+          accent: (s?.newFeedback ?? 0) > 0 ? const Color(0xffdc2626) : null,
           key: const Key('summary_unread')),
     ]);
   }
@@ -391,10 +391,15 @@ class DailyUpdateDetailPage extends StatefulWidget {
 }
 
 class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
+  final TextEditingController _replyController = TextEditingController();
   DailyUpdate? _update;
   List<DailyUpdateComment> _comments = const [];
+  DailyUpdateComment? _replyTo;
   bool _loading = true;
+  bool _sendingReply = false;
   String? _error;
+  String? _replyError;
+  String? _seenError;
 
   @override
   void initState() {
@@ -406,6 +411,7 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _seenError = null;
     });
     try {
       final update = await widget.repository.fetchDailyUpdate(widget.updateId);
@@ -415,13 +421,26 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
       setState(() {
         _update = update;
         _comments = comments;
+        _error = null;
       });
-      // Opening the page means the staff member has seen the HR feedback.
-      if (markSeen && update.unreadFeedbackCount > 0) {
+      // Mark feedback read only after the conversation loaded and its HR
+      // messages have had a frame to appear on screen.
+      if (markSeen && comments.any((comment) => comment.isFromHR)) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
         try {
           await widget.repository.markDailyUpdateFeedbackSeen(widget.updateId);
+          if (!mounted) return;
+          setState(() => _update = update.copyWith(unreadFeedbackCount: 0));
+          await Future.wait([
+            widget.repository.fetchDailyUpdateUnreadCount(),
+            widget.repository.fetchDailyUpdateSummary(),
+          ]);
         } catch (_) {
-          // Not critical: the badge simply stays until the next visit.
+          if (mounted) {
+            setState(() => _seenError =
+                'Feedback was opened, but its unread status could not be refreshed.');
+          }
         }
       }
     } catch (e) {
@@ -433,23 +452,55 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
     }
   }
 
-  /// Top-level comments in order, each followed by its replies (one level).
-  List<(DailyUpdateComment, int)> get _thread {
-    final ids = _comments.map((c) => c.id).toSet();
-    final roots =
-        _comments.where((c) => c.parentId == null || !ids.contains(c.parentId));
-    final out = <(DailyUpdateComment, int)>[];
-    void addWithReplies(DailyUpdateComment c, int depth) {
-      out.add((c, depth));
-      for (final r in _comments.where((x) => x.parentId == c.id)) {
-        addWithReplies(r, depth < 1 ? depth + 1 : 1);
-      }
-    }
+  @override
+  void dispose() {
+    _replyController.dispose();
+    super.dispose();
+  }
 
-    for (final r in roots) {
-      addWithReplies(r, 0);
+  Future<void> _sendReply() async {
+    final target = _replyTo;
+    final text = _replyController.text.trim();
+    if (target == null || target.id.isEmpty || text.isEmpty || _sendingReply) {
+      return;
     }
-    return out;
+    setState(() {
+      _sendingReply = true;
+      _replyError = null;
+    });
+    try {
+      await widget.repository.replyToDailyUpdate(
+        widget.updateId,
+        text,
+        parentId: target.id,
+      );
+      _replyController.clear();
+      setState(() => _replyTo = null);
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        setState(
+            () => _replyError = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _sendingReply = false);
+    }
+  }
+
+  /// Keep comments in backend chronology; replies remain visibly indented.
+  List<(DailyUpdateComment, int)> get _thread {
+    final comments = _comments.indexed.toList();
+    comments.sort((a, b) {
+      final aTime = a.$2.createdAt;
+      final bTime = b.$2.createdAt;
+      if (aTime == null) return bTime == null ? a.$1.compareTo(b.$1) : 1;
+      if (bTime == null) return -1;
+      final byTime = aTime.compareTo(bTime);
+      return byTime == 0 ? a.$1.compareTo(b.$1) : byTime;
+    });
+    return comments
+        .map((entry) => (entry.$2, entry.$2.parentId == null ? 0 : 1))
+        .toList();
   }
 
   @override
@@ -470,7 +521,8 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
           : _error != null && u == null
               ? Padding(
                   padding: const EdgeInsets.all(16),
-                  child: _ErrorBox(message: _error!, onRetry: _load),
+                  child: _ErrorBox(
+                      message: _error!, onRetry: () => _load(markSeen: true)),
                 )
               : Column(
                   children: [
@@ -489,12 +541,27 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                                       fontWeight: FontWeight.w700,
                                       color: _ink)),
                               const SizedBox(height: 10),
-                              if (_comments.isEmpty)
+                              if (_loading && u != null)
+                                const LinearProgressIndicator(),
+                              if (_error != null) ...[
+                                const SizedBox(height: 8),
+                                _ErrorBox(
+                                    message: _error!,
+                                    onRetry: () => _load(markSeen: true)),
+                              ],
+                              if (_seenError != null) ...[
+                                const SizedBox(height: 8),
+                                Text(_seenError!,
+                                    style: const TextStyle(
+                                        color: Color(0xffd84747),
+                                        fontSize: 12)),
+                              ],
+                              if (_comments.isEmpty && _error == null)
                                 Text(
                                   'No feedback from HR yet.',
                                   style: TextStyle(fontSize: 13, color: _muted),
                                 )
-                              else
+                              else if (_error == null)
                                 for (final (c, depth) in _thread)
                                   _buildComment(c, depth),
                             ],
@@ -504,6 +571,75 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                     ),
                   ],
                 ),
+      bottomNavigationBar: _replyTo == null
+          ? null
+          : SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              'Replying to ${_replyTo!.authorName.isEmpty ? 'HR' : _replyTo!.authorName}',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _ink),
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('reply_cancel'),
+                            tooltip: 'Cancel reply',
+                            onPressed: _sendingReply
+                                ? null
+                                : () => setState(() => _replyTo = null),
+                            icon: const Icon(Icons.close, size: 18),
+                          ),
+                        ]),
+                        Row(children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('reply_input'),
+                              controller: _replyController,
+                              minLines: 1,
+                              maxLines: 4,
+                              enabled: !_sendingReply,
+                              decoration: InputDecoration(
+                                hintText: 'Write a reply to HR',
+                                filled: true,
+                                fillColor: _surface,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide(color: _line),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            key: const Key('reply_send'),
+                            onPressed: _sendingReply ? null : _sendReply,
+                            child: Text(_sendingReply ? 'Sending…' : 'Send'),
+                          ),
+                        ]),
+                        if (_replyError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(_replyError!,
+                              style: const TextStyle(
+                                  color: Color(0xffd84747), fontSize: 12)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -611,6 +747,24 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                             Text(c.text,
                                 style: TextStyle(
                                     fontSize: 13, height: 1.45, color: _ink)),
+                            if (fromHr && c.id.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              TextButton.icon(
+                                key: Key('reply_to_${c.id}'),
+                                onPressed: () => setState(() {
+                                  _replyTo = c;
+                                  _replyError = null;
+                                }),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 28),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(Icons.reply, size: 14),
+                                label: const Text('Reply'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -624,5 +778,4 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
       ),
     );
   }
-
 }

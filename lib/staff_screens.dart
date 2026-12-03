@@ -1541,6 +1541,7 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
   // Daily update state
   bool _isLoadingUpdate = false;
   bool _isLoadingBirthdays = true;
+  int? _unreadFeedbackCount;
   bool _birthdayNoticeDismissed = false;
   String? _birthdayError;
   List<BirthdayEmployee> _todaysBirthdays = const [];
@@ -1558,6 +1559,9 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
         setState(() {});
         if (timer.tick % 10 == 0) {
           unawaited(widget.repository.fetchStaffLeaves());
+        }
+        if (timer.tick % 60 == 0) {
+          unawaited(_refreshDailyUpdates());
         }
       }
     });
@@ -1611,13 +1615,19 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshDailyUpdates() async {
-    if (!mounted) return;
+    if (!mounted || _isLoadingUpdate) return;
     setState(() {
       _isLoadingUpdate = true;
       _updateError = null;
     });
     try {
-      await widget.repository.fetchDailyUpdates();
+      final results = await Future.wait([
+        widget.repository.fetchDailyUpdates(),
+        widget.repository.fetchDailyUpdateUnreadCount(),
+      ]);
+      if (mounted) {
+        setState(() => _unreadFeedbackCount = results[1] as int);
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1625,7 +1635,9 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
         });
       }
     } finally {
-      if (mounted) setState(() => _isLoadingUpdate = false);
+      if (mounted) {
+        setState(() => _isLoadingUpdate = false);
+      }
     }
   }
 
@@ -1652,7 +1664,10 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        unawaited(_refreshDailyUpdates());
+      }
     }
   }
 
@@ -1696,9 +1711,8 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
     return latest.date == today ? latest : null;
   }
 
-  /// Unread HR feedback across the loaded updates (for the "All updates" badge).
-  int get _unreadFeedbackTotal => widget.repository.dailyUpdatesList.value
-      .fold<int>(0, (n, u) => n + u.unreadFeedbackCount);
+  /// Server unread count; never infer it from the currently loaded page.
+  int get _unreadFeedbackTotal => _unreadFeedbackCount ?? 0;
 
   Future<void> _openUpdateFeedback(DailyUpdate update) async {
     await Navigator.of(context).push(MaterialPageRoute(
@@ -2328,7 +2342,7 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
                     children: [
                       _ReviewStatusChip(reviewed: _latestUpdate!.isReviewed),
                       _UnreadFeedbackBadge(
-                          count: _latestUpdate!.unreadFeedbackCount,
+                          count: _unreadFeedbackTotal,
                           long: true),
                     ],
                   ),
@@ -2351,11 +2365,14 @@ class _HomePageState extends State<_HomePage> with WidgetsBindingObserver {
                                 MaterialTapTargetSize.shrinkWrap),
                         icon: Icon(Icons.forum_outlined,
                             size: 15, color: _ink),
-                        label: Text(
-                            _latestUpdate!.commentCount > 0
-                                ? 'View HR feedback (${_latestUpdate!.commentCount})'
-                                : 'View HR feedback',
-                            style: TextStyle(fontSize: 12, color: _ink)),
+                        label: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text('View HR feedback',
+                              style: TextStyle(fontSize: 12, color: _ink)),
+                          if (_unreadFeedbackTotal > 0) ...[
+                            const SizedBox(width: 6),
+                            _UnreadFeedbackBadge(count: _unreadFeedbackTotal),
+                          ],
+                        ]),
                       ),
                     TextButton.icon(
                       key: const Key('open_all_updates'),

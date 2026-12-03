@@ -1,6 +1,6 @@
 // test/daily_update_feedback_test.dart
-// Staff side of daily-update review: status chip, unread badge, read-only
-// HR comment/reply history, and filters.
+// Staff side of daily-update review: status chip, unread badge, replies,
+// HR comment history, and filters.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +66,13 @@ MockHRRepository _repoWith({bool withHrComment = false}) {
   return repo;
 }
 
+class _FailedConversationRepository extends MockHRRepository {
+  @override
+  Future<List<DailyUpdateComment>> fetchDailyUpdateComments(String id) async {
+    throw Exception('Conversation unavailable');
+  }
+}
+
 Future<void> _openFeedbackFromHome(WidgetTester tester) async {
   final btn = find.byKey(const Key('view_update_feedback'));
   await tester.ensureVisible(btn);
@@ -114,7 +121,29 @@ void main() {
     expect(find.byKey(const Key('reply_send')), findsNothing);
   });
 
-  testWidgets('feedback conversation is read-only and preserves reply history',
+  testWidgets('does not mark feedback seen when conversation fails to load',
+      (tester) async {
+    final repo = _FailedConversationRepository();
+    repo.dailyUpdatesList.value = [
+      DailyUpdate(
+        id: 'u1',
+        staffId: 'staff_test',
+        title: 'Login page',
+        updateText: 'Built the login screen',
+        date: _today(),
+        reviewStatus: 'REVIEWED',
+        unreadFeedbackCount: 1,
+      ),
+    ];
+    await tester.pumpWidget(_shell(repo));
+    await tester.pump();
+    await _openFeedbackFromHome(tester);
+
+    expect(find.text('Conversation unavailable'), findsOneWidget);
+    expect(repo.seenUpdateIds, isEmpty);
+  });
+
+  testWidgets('feedback conversation distinguishes comments and replies to HR',
       (tester) async {
     final repo = _repoWith(withHrComment: true);
     final feedbackAt = DateTime(2026, 12, 1, 9, 15);
@@ -146,16 +175,23 @@ void main() {
     expect(find.text('Hana HR'), findsOneWidget);
     expect(find.text('Tests are added.'), findsOneWidget);
     expect(find.text('You'), findsOneWidget);
-    expect(find.byKey(const Key('reply_input')), findsNothing);
-    expect(find.byKey(const Key('reply_send')), findsNothing);
+    expect(find.byKey(const Key('reply_to_hr_c1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reply_to_hr_c1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reply_input')), findsOneWidget);
+    expect(find.byKey(const Key('reply_send')), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const Key('reply_input')), 'I added the requested tests.');
+    await tester.tap(find.byKey(const Key('reply_send')));
+    await tester.pumpAndSettle();
+    expect(find.text('I added the requested tests.'), findsOneWidget);
+    expect(repo.mockComments['u1']!.last.parentId, 'hr_c1');
+    expect(repo.mockComments['u1']!.last.isFromHR, isFalse);
     expect(find.byKey(const Key('reply_menu_staff_reply_1')), findsNothing);
     expect(find.textContaining('Replying to'), findsNothing);
-    expect(find.textContaining('Write a reply to HR'), findsNothing);
-    expect(find.text('Send'), findsNothing);
-    expect(find.text('Reply'), findsNothing);
     expect(find.byKey(const Key('comment_hr_c1')), findsOneWidget);
     expect(find.byKey(const Key('comment_staff_reply_1')), findsOneWidget);
-    expect(repo.mockComments['u1'], hasLength(2));
+    expect(repo.mockComments['u1'], hasLength(3));
   });
 
   testWidgets('All updates page: counters and Pending/Reviewed filter',
