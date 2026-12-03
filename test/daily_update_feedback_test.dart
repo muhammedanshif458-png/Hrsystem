@@ -294,9 +294,16 @@ void main() {
         findsOneWidget);
     expect(
         find.descendant(
-            of: find.byKey(const Key('summary_unread')),
+            of: find.byKey(const Key('summary_pending')),
             matching: find.text('1')),
         findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('summary_reviewed')),
+            matching: find.text('1')),
+        findsOneWidget);
+    expect(find.text('New feedback'), findsNothing);
+    expect(find.byKey(const Key('summary_unread')), findsNothing);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Reviewed'));
     await tester.pumpAndSettle();

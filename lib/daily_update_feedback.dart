@@ -234,13 +234,11 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
     return Row(children: [
       tile('Total', s?.totalUpdates, key: const Key('summary_total')),
       const SizedBox(width: 8),
-      tile('Pending', s?.pending, accent: const Color(0xffd97706)),
+      tile('Pending', s?.pending,
+          accent: const Color(0xffd97706), key: const Key('summary_pending')),
       const SizedBox(width: 8),
-      tile('Reviewed', s?.reviewed, accent: const Color(0xff16a34a)),
-      const SizedBox(width: 8),
-      tile('New feedback', s?.newFeedback,
-          accent: (s?.newFeedback ?? 0) > 0 ? const Color(0xffdc2626) : null,
-          key: const Key('summary_unread')),
+      tile('Reviewed', s?.reviewed,
+          accent: const Color(0xff16a34a), key: const Key('summary_reviewed')),
     ]);
   }
 
