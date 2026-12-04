@@ -5569,7 +5569,7 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
                             Text(
                               'Leave Request',
                               style: TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w900,
                                 fontSize: 18,
                                 color: textColor,
                               ),
@@ -5728,7 +5728,7 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
                     ),
                   ],
                   const SizedBox(height: 18),
-                  const Text('LEAVE DURATION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: Color(0xff64748B))),
+                  const Text('LEAVE DURATION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5, color: Color(0xff64748B))),
                   const SizedBox(height: 8),
                   Wrap(spacing: 8, children: [
                     ChoiceChip(label: const Text('Full Day'), selected: _durationType == 'FULL_DAY', onSelected: (_) => setState(() { _durationType = 'FULL_DAY'; _halfDaySession = null; })),
@@ -5752,7 +5752,7 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
                         'DURATION',
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
                           color: Color(0xff64748B),
                         ),
@@ -5829,7 +5829,7 @@ class _LeavePageState extends State<_LeavePage> with WidgetsBindingObserver {
                     'REASON FOR LEAVE',
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w900,
                       letterSpacing: 0.5,
                       color: Color(0xff64748B),
                     ),
