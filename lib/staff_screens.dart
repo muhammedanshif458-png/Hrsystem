@@ -487,7 +487,6 @@ class _StaffHubShellState extends State<StaffHubShell> {
     });
   }
 
-  bool _chatSearchOpen = false;
   bool _chatNotifications = true;
   bool _leaveStatusNotifications = true;
   bool _punchReminders = true;
@@ -595,13 +594,8 @@ class _StaffHubShellState extends State<StaffHubShell> {
     setState(() {
       _settingsHistory.clear();
       _settingsSubPage = 2;
-      _chatSearchOpen = false;
     });
     widget.onNavigate(3);
-  }
-
-  void _toggleChatSearch() {
-    setState(() => _chatSearchOpen = !_chatSearchOpen);
   }
 
   Future<void> _clearDepartmentChat() async {
@@ -628,7 +622,6 @@ class _StaffHubShellState extends State<StaffHubShell> {
     try {
       await widget.repository
           .clearDepartmentMessages(departmentKey: department);
-      if (mounted) setState(() => _chatSearchOpen = false);
       await widget.repository
           .fetchDepartmentMessages(departmentKey: department, page: 1);
     } catch (error) {
@@ -658,9 +651,9 @@ class _StaffHubShellState extends State<StaffHubShell> {
           title: 'Security',
           description: 'Manage password and account security'),
       2 => _ChatPage(
-          searchOpen: _chatSearchOpen,
           staff: widget.staff,
           repository: widget.repository,
+          onClearChat: _clearDepartmentChat,
           onBack: _popSettingsSubPage,
         ),
       3 => _NotificationsPage(
@@ -1165,21 +1158,6 @@ class _StaffHubShellState extends State<StaffHubShell> {
                     tooltip: 'Open chat',
                     onPressed: _openChat,
                     icon: _buildChatActionIcon(size: 20),
-                  ),
-                if (isChatPage)
-                  PopupMenuButton<String>(
-                    tooltip: 'Chat options',
-                    onSelected: (value) {
-                      if (value == 'search') _toggleChatSearch();
-                      if (value == 'clear') _clearDepartmentChat();
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
-                          key: ValueKey('chat-option-search'),
-                          value: 'search',
-                          child: Text('Search messages')),
-                      PopupMenuItem(value: 'clear', child: Text('Clear chat')),
-                    ],
                   ),
                 if (widget.pageIndex == 3 && _settingsSubPage == 3)
                   Icon(Icons.notifications_none,
@@ -6954,15 +6932,15 @@ class _MedicalDocumentPreviewDialogState
 
 class _ChatPage extends StatefulWidget {
   const _ChatPage({
-    required this.searchOpen,
     required this.staff,
     required this.repository,
+    required this.onClearChat,
     this.onBack,
   });
 
-  final bool searchOpen;
   final Staff staff;
   final HRRepository repository;
+  final VoidCallback onClearChat;
   final VoidCallback? onBack;
 
   @override
@@ -6972,6 +6950,7 @@ class _ChatPage extends StatefulWidget {
 class _ChatPageState extends State<_ChatPage> {
   final ScrollController _messagesScrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _composerController = TextEditingController();
   final TextEditingController _emojiSearchController = TextEditingController();
 
@@ -7229,6 +7208,7 @@ class _ChatPageState extends State<_ChatPage> {
     _searchDebounce?.cancel();
     _messagesScrollController.dispose();
     _searchController.dispose();
+    _searchFocusNode.dispose();
     _composerController.dispose();
     _emojiSearchController.dispose();
 
@@ -7651,10 +7631,17 @@ class _ChatPageState extends State<_ChatPage> {
   Widget _buildChatHeader(BuildContext context, int onlineCount) {
     final deptTitle = _hasDepartment ? '$_departmentTitle Department' : 'Tech Department';
     final deptBadge = _departmentKey.isNotEmpty ? _departmentKey.toUpperCase() : 'TECH';
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = screenWidth < 380 ? 8.0 : 16.0;
+    final searchWidth = screenWidth < 380
+        ? 86.0
+        : screenWidth < 520
+            ? 104.0
+            : 230.0;
 
     return Container(
       color: _surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 12),
       child: Row(
         children: [
           IconButton(
@@ -7703,23 +7690,25 @@ class _ChatPageState extends State<_ChatPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: _isDark ? const Color(0xFF202D3D) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: _line),
-                      ),
-                      child: Text(
-                        deptBadge,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: _isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                    if (screenWidth >= 380) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _isDark ? const Color(0xFF202D3D) : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: _line),
+                        ),
+                        child: Text(
+                          deptBadge,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: _isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -7733,11 +7722,12 @@ class _ChatPageState extends State<_ChatPage> {
           const SizedBox(width: 12),
           // Search input field
           SizedBox(
-            width: 230,
+            width: searchWidth,
             height: 36,
             child: TextField(
               key: const ValueKey('chat-search'),
               controller: _searchController,
+              focusNode: _searchFocusNode,
               onChanged: _onSearchChanged,
               style: TextStyle(fontSize: 12, color: _ink),
               decoration: InputDecoration(
@@ -7784,6 +7774,40 @@ class _ChatPageState extends State<_ChatPage> {
                 ),
               );
             },
+          ),
+          PopupMenuButton<String>(
+            key: const ValueKey('chat-options-menu'),
+            tooltip: 'Chat options',
+            icon: Icon(Icons.more_vert, size: 20, color: _muted),
+            onSelected: (value) {
+              if (value == 'search') {
+                FocusScope.of(context).requestFocus(_searchFocusNode);
+              } else if (value == 'clear') {
+                widget.onClearChat();
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const ValueKey('chat-option-search'),
+                value: 'search',
+                child: Row(children: [
+                  Icon(Icons.search, size: 18, color: _muted),
+                  const SizedBox(width: 10),
+                  const Text('Search messages'),
+                ]),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('chat-option-clear'),
+                value: 'clear',
+                child: Row(children: [
+                  const Icon(Icons.delete_outline,
+                      size: 18, color: Color(0xffdc2626)),
+                  const SizedBox(width: 10),
+                  const Text('Clear chat',
+                      style: TextStyle(color: Color(0xffdc2626))),
+                ]),
+              ),
+            ],
           ),
         ],
       ),

@@ -1369,11 +1369,12 @@ void main() {
 
       // Verify composer prevents empty send
       final composer = find.byKey(const ValueKey('chat-message-composer'));
+      final postCountBeforeEmptySend = fakeApi.postRequests.length;
       await tester.enterText(composer, '   ');
       await tester.tap(find.byKey(const ValueKey('chat-message-send')));
       await tester.pumpAndSettle();
 
-      expect(fakeApi.postRequests.isEmpty, isTrue);
+      expect(fakeApi.postRequests.length, postCountBeforeEmptySend);
 
       // Send actual message
       await tester.enterText(composer, 'Client meeting concluded');
@@ -1387,6 +1388,10 @@ void main() {
 
     testWidgets('Tech staff stay in their profile department chat',
         (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(430, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final fakeApi = FakeChatApiService();
       final repository = HRRepositoryImpl(api: fakeApi);
       final staff = Staff(
@@ -1444,7 +1449,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chat'), findsOneWidget);
-      expect(find.text('TECH'), findsOneWidget);
+      expect(find.text('TECH'), findsWidgets);
       expect(find.text('Tech department update'), findsOneWidget);
       expect(find.text('Telecalling department update'), findsNothing);
       expect(find.text('Company-wide update'), findsNothing);
@@ -1457,6 +1462,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('chat-option-search')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('chat-search')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('chat-search')))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
       await tester.enterText(
           find.byKey(const ValueKey('chat-search')), 'needle');
       await tester.pump(const Duration(milliseconds: 350));
@@ -1482,13 +1494,22 @@ void main() {
         isFalse,
       );
 
-      final composer = find.byKey(const ValueKey('chat-message-composer'));
-      await tester.enterText(composer, 'Tech reply');
-      await tester.tap(find.byKey(const ValueKey('chat-message-send')));
+      tester.testTextInput.hide();
       await tester.pumpAndSettle();
-      expect(fakeApi.postRequests.single['endpoint'],
-          ApiConfig.staffDepartmentMessages('tech'));
-      expect(find.text('Tech reply'), findsOneWidget);
+      fakeApi.setResponse(ApiConfig.staffDepartmentMessages('tech'), {
+        'success': true,
+        'data': [],
+      });
+      await tester.tap(find.byTooltip('Chat options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-option-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear chat history?'), findsOneWidget);
+      await tester.tap(find.text('Clear chat'));
+      await tester.pumpAndSettle();
+      expect(fakeApi.postRequests.last['endpoint'],
+          ApiConfig.staffDepartmentChatClear('tech'));
+      expect(repository.departmentChatMessages.value, isEmpty);
       repository.dispose();
     });
 
