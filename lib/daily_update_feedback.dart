@@ -148,17 +148,36 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _surface,
+        toolbarHeight: 76,
+        backgroundColor: _bg,
         foregroundColor: _ink,
         elevation: 0,
-        title: Text('My Work Updates',
-            style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text('My Work Updates',
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w700, color: _ink)),
+            const SizedBox(height: 2),
+            Text('Track your daily work submissions and HR reviews',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: _muted)),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: _loading ? null : _load,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              tooltip: 'Refresh',
+              style: IconButton.styleFrom(
+                backgroundColor: _surface,
+                side: BorderSide(color: _line),
+              ),
+              icon: const Icon(Icons.refresh),
+              onPressed: _loading ? null : _load,
+            ),
           ),
         ],
       ),
@@ -166,13 +185,13 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
         onRefresh: _load,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: const BoxConstraints(maxWidth: 960),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
                 _buildSummary(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 _buildFilters(),
                 const SizedBox(height: 12),
                 if (_loading && _updates.isEmpty)
@@ -207,39 +226,109 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
 
   Widget _buildSummary() {
     final s = _summary;
-    Widget tile(String label, int? value, {Color? accent, Key? key}) =>
-        Expanded(
-          child: Container(
-            key: key,
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _line),
+    return LayoutBuilder(builder: (context, constraints) {
+      const gap = 14.0;
+      final compact = constraints.maxWidth < 620;
+      final cardWidth =
+          compact ? constraints.maxWidth : (constraints.maxWidth - gap * 2) / 3;
+
+      Widget tile({
+        required String label,
+        required String badge,
+        required int? value,
+        required Color color,
+        required Color tint,
+        required IconData icon,
+        required Key key,
+      }) =>
+          SizedBox(
+            width: cardWidth,
+            child: Container(
+              key: key,
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 15),
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: color.withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: _surface.withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 17, color: color),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(badge.toUpperCase(),
+                          style: TextStyle(
+                              color: color,
+                              fontSize: 9,
+                              letterSpacing: 0.3,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text(label, style: TextStyle(fontSize: 12, color: _ink)),
+                  const SizedBox(height: 2),
+                  Text(value?.toString() ?? '–',
+                      style: TextStyle(
+                          fontSize: 27,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          color: color)),
+                ],
+              ),
             ),
-            child: Column(children: [
-              Text(value?.toString() ?? '–',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: accent ?? _ink)),
-              const SizedBox(height: 2),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: _muted)),
-            ]),
-          ),
-        );
-    return Row(children: [
-      tile('Total', s?.totalUpdates, key: const Key('summary_total')),
-      const SizedBox(width: 8),
-      tile('Pending', s?.pending,
-          accent: const Color(0xffd97706), key: const Key('summary_pending')),
-      const SizedBox(width: 8),
-      tile('Reviewed', s?.reviewed,
-          accent: const Color(0xff16a34a), key: const Key('summary_reviewed')),
-    ]);
+          );
+
+      final cards = [
+        tile(
+          label: 'Total',
+          badge: 'Overview',
+          value: s?.totalUpdates,
+          color: const Color(0xff7047eb),
+          tint: const Color(0xfffffaff),
+          icon: Icons.description_outlined,
+          key: const Key('summary_total'),
+        ),
+        tile(
+          label: 'Pending',
+          badge: 'In queue',
+          value: s?.pending,
+          color: const Color(0xffdf7200),
+          tint: const Color(0xfff0f6ff),
+          icon: Icons.schedule_outlined,
+          key: const Key('summary_pending'),
+        ),
+        tile(
+          label: 'Reviewed',
+          badge: 'Approved',
+          value: s?.reviewed,
+          color: const Color(0xff00966b),
+          tint: const Color(0xffeeeaff),
+          icon: Icons.verified_outlined,
+          key: const Key('summary_reviewed'),
+        ),
+      ];
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: cards,
+      );
+    });
   }
 
   Widget _buildFilters() {
@@ -279,14 +368,15 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: _surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(22),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(22),
           onTap: () => _open(u),
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              color: _surface,
+              borderRadius: BorderRadius.circular(22),
               border: Border.all(
                   color: u.unreadFeedbackCount > 0
                       ? const Color(0xffdc2626).withValues(alpha: 0.4)
@@ -297,43 +387,61 @@ class _DailyUpdatesFeedbackPageState extends State<DailyUpdatesFeedbackPage> {
               children: [
                 Row(children: [
                   Expanded(
-                    child: Text(
-                      u.title.isNotEmpty ? u.title : 'Work update',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: _ink),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          u.title.isNotEmpty ? u.title : 'Work update',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: _ink),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(u.updateText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 13, height: 1.4, color: _muted)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 7,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _ReviewStatusChip(reviewed: u.isReviewed),
+                            Text(_feedbackDay(u),
+                                style: TextStyle(fontSize: 11, color: _muted)),
+                            if (u.commentCount > 0)
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(Icons.chat_bubble_outline,
+                                    size: 13, color: _muted),
+                                const SizedBox(width: 5),
+                                Text(
+                                    '${u.commentCount} comment${u.commentCount == 1 ? '' : 's'}',
+                                    style:
+                                        TextStyle(fontSize: 11, color: _muted)),
+                              ]),
+                            _UnreadFeedbackBadge(count: u.unreadFeedbackCount),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  _UnreadFeedbackBadge(count: u.unreadFeedbackCount),
+                  const SizedBox(width: 14),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: _surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _line),
+                    ),
+                    child: Icon(Icons.north_east, size: 17, color: _muted),
+                  ),
                 ]),
-                const SizedBox(height: 4),
-                Text(u.updateText,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, height: 1.4, color: _ink)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _ReviewStatusChip(reviewed: u.isReviewed),
-                    Text(_feedbackDay(u),
-                        style: TextStyle(fontSize: 11, color: _muted)),
-                    if (u.commentCount > 0)
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.chat_bubble_outline,
-                            size: 12, color: _muted),
-                        const SizedBox(width: 4),
-                        Text(
-                            '${u.commentCount} comment${u.commentCount == 1 ? '' : 's'}',
-                            style: TextStyle(fontSize: 11, color: _muted)),
-                      ]),
-                  ],
-                ),
               ],
             ),
           ),
