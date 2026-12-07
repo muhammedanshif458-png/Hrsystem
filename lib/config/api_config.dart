@@ -12,7 +12,8 @@ class ApiConfig {
   static const String _envUrl = String.fromEnvironment('API_BASE_URL');
 
   /// Live backend on Render, used by release builds (web on Render, APK).
-  static const String productionUrl = 'https://hrsystembackend-4xzs.onrender.com/api';
+  static const String productionUrl =
+      'https://hrsystembackend-4xzs.onrender.com/api';
 
   /// Local backend, used by `flutter run` during development.
   static const String localUrl = 'http://127.0.0.1:5000/api';
@@ -112,8 +113,10 @@ class ApiConfig {
   static String dailyUpdateById(String id) => '/staff/daily-updates/$id';
   static const String dailyUpdateUnreadCount =
       '/staff/daily-updates/feedback/unread-count';
-  static const String dailyUpdateSummary = '/staff/daily-updates/feedback/summary';
-  static String dailyUpdateComments(String id) => '/staff/daily-updates/$id/comments';
+  static const String dailyUpdateSummary =
+      '/staff/daily-updates/feedback/summary';
+  static String dailyUpdateComments(String id) =>
+      '/staff/daily-updates/$id/comments';
   static String dailyUpdateComment(String id, String commentId) =>
       '/staff/daily-updates/$id/comments/$commentId';
   static String dailyUpdateFeedbackSeen(String id) =>
@@ -123,6 +126,10 @@ class ApiConfig {
   static const String staffChatMessages = '/staff/chat/messages';
   static String staffDepartmentMessages(String deptKey) =>
       '/staff/departments/$deptKey/messages';
+  static String staffDepartmentUnreadMessageCount(String deptKey) =>
+      '${staffDepartmentMessages(deptKey)}/unread-count';
+  static String staffDepartmentMessagesRead(String deptKey) =>
+      '${staffDepartmentMessages(deptKey)}/read';
   static String staffDepartmentMessageSearch(String deptKey) =>
       '${staffDepartmentMessages(deptKey)}/search';
   static String staffDepartmentChatClear(String deptKey) =>

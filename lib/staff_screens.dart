@@ -160,6 +160,11 @@ class _StaffHubShellState extends State<StaffHubShell> {
   bool _isPunching = false;
   String? _attendanceError;
   late ThemeMode _currentThemeMode;
+  int _chatUnreadCount = 0;
+  String? _chatTrackingScope;
+  bool _markingChatRead = false;
+  void Function()? _removeChatMessageListener;
+  void Function()? _removeChatReconnectListener;
 
   @override
   void initState() {
@@ -171,7 +176,154 @@ class _StaffHubShellState extends State<StaffHubShell> {
     widget.repository.leaveRequests.addListener(_onLeavesChanged);
     _loadAttendance();
     unawaited(widget.repository.fetchStaffLeaves());
+    if (widget.pageIndex == 0) _startChatUnreadTracking();
   }
+
+  String get _chatDepartmentKey => canonicalDepartmentKey(widget.staff.department);
+
+  String? get _chatTrackingScopeForStaff {
+    final identity = widget.staff.authUserId?.trim().isNotEmpty == true
+        ? widget.staff.authUserId!.trim()
+        : widget.staff.chatSenderId?.trim().isNotEmpty == true
+            ? widget.staff.chatSenderId!.trim()
+            : widget.staff.id.trim();
+    if (identity.isEmpty ||
+        _chatDepartmentKey.isEmpty ||
+        _chatDepartmentKey == Department.all.toLowerCase()) return null;
+    return '$identity:$_chatDepartmentKey';
+  }
+
+  bool get _isChatConversationOpen =>
+      widget.pageIndex == 3 && _settingsSubPage == 2;
+
+  bool _isIncomingHrMessage(StaffChatMessage message) =>
+      message.id.isNotEmpty &&
+      message.conversationType == 'DEPARTMENT' &&
+      canonicalDepartmentKey(message.departmentKey) == _chatDepartmentKey &&
+      message.isHR &&
+      (message.receiverId.trim().isEmpty ||
+          {
+            widget.staff.authUserId?.trim().toLowerCase(),
+            widget.staff.chatSenderId?.trim().toLowerCase(),
+            widget.staff.id.trim().toLowerCase(),
+          }.contains(message.receiverId.trim().toLowerCase())) &&
+      !message.isSentBy(widget.staff);
+
+  void _startChatUnreadTracking() {
+    final scope = _chatTrackingScopeForStaff;
+    if (scope == null) return;
+    if (_chatTrackingScope == scope) {
+      unawaited(_refreshChatUnreadCount());
+      return;
+    }
+    _stopChatUnreadTracking();
+    _chatTrackingScope = scope;
+    widget.repository.departmentChatMessages.addListener(_onChatMessagesChanged);
+    final socket = StaffChatSocketService();
+    _removeChatMessageListener = socket.addMessageListener(_onChatSocketMessage);
+    _removeChatReconnectListener = socket.addReconnectListener((department) {
+      if (canonicalDepartmentKey(department) == _chatDepartmentKey) {
+        unawaited(_refreshChatUnreadCount());
+      }
+    });
+    socket.joinDepartment(widget.staff.department);
+    unawaited(_refreshChatUnreadCount());
+  }
+
+  void _onChatSocketMessage(StaffChatMessage message) {
+    if (!mounted || !_isIncomingHrMessage(message)) return;
+    unawaited(_refreshChatUnreadCount());
+  }
+
+  void _onChatMessagesChanged() {
+    if (_isChatConversationOpen) unawaited(_markChatMessagesRead());
+  }
+
+  Future<void> _refreshChatUnreadCount() async {
+    final scope = _chatTrackingScope;
+    if (scope == null) return;
+    try {
+      final count = await widget.repository.fetchDepartmentChatUnreadCount(
+        departmentKey: widget.staff.department,
+      );
+      if (!mounted || scope != _chatTrackingScope) return;
+      if (_chatUnreadCount != count) setState(() => _chatUnreadCount = count);
+      if (_isChatConversationOpen && count > 0) {
+        unawaited(_markChatMessagesRead());
+      }
+    } catch (_) {
+      // Keep the last server-confirmed indicator while the API is unavailable.
+    }
+  }
+
+  Future<void> _markChatMessagesRead() async {
+    if (_markingChatRead || _chatTrackingScope == null) return;
+    _markingChatRead = true;
+    var markedSuccessfully = false;
+    try {
+      final receivedIds = widget.repository.departmentChatMessages.value
+          .where((message) => _isIncomingHrMessage(message) && !message.isRead)
+          .map((message) => message.id)
+          .toSet();
+      if (receivedIds.isEmpty) return;
+      await widget.repository.markDepartmentMessagesRead(
+        receivedIds.toList(),
+        departmentKey: widget.staff.department,
+      );
+      widget.repository.departmentChatMessages.value = widget
+          .repository.departmentChatMessages.value
+          .map((message) => receivedIds.contains(message.id)
+              ? message.copyWith(isRead: true)
+              : message)
+          .toList();
+      markedSuccessfully = true;
+      await _refreshChatUnreadCount();
+    } catch (_) {
+      // The backend count remains visible when the mark-read request fails.
+    } finally {
+      _markingChatRead = false;
+      if (markedSuccessfully && _isChatConversationOpen) {
+        unawaited(_markChatMessagesRead());
+      }
+    }
+  }
+
+  void _stopChatUnreadTracking({HRRepository? repository}) {
+    _removeChatMessageListener?.call();
+    _removeChatMessageListener = null;
+    _removeChatReconnectListener?.call();
+    _removeChatReconnectListener = null;
+    (repository ?? widget.repository)
+        .departmentChatMessages
+        .removeListener(_onChatMessagesChanged);
+    if (StaffChatSocketService().currentDepartmentKey == _chatDepartmentKey) {
+      StaffChatSocketService().leaveDepartment();
+    }
+    _chatTrackingScope = null;
+    _chatUnreadCount = 0;
+  }
+
+  Widget _buildChatActionIcon({double size = 18}) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(Icons.chat_bubble_outline_rounded, size: size, color: _ink),
+          if (_chatUnreadCount > 0)
+            Positioned(
+              right: -3,
+              top: -3,
+              child: Container(
+                key: const ValueKey('chat_unread_indicator'),
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: const Color(0xffe53935),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: _surface, width: 1.5),
+                ),
+              ),
+            ),
+        ],
+      );
 
   Future<void> _initThemeMode() async {
     final saved = await TokenStorage.getThemeMode();
@@ -241,6 +393,24 @@ class _StaffHubShellState extends State<StaffHubShell> {
         widget.pageIndex == 0) {
       unawaited(widget.repository.fetchStaffLeaves());
     }
+    final identityChanged =
+        oldWidget.staff.authUserId != widget.staff.authUserId ||
+            oldWidget.staff.chatSenderId != widget.staff.chatSenderId ||
+            oldWidget.staff.id != widget.staff.id ||
+            oldWidget.staff.department != widget.staff.department;
+    if (identityChanged || oldWidget.repository != widget.repository) {
+      _stopChatUnreadTracking(
+          repository: oldWidget.repository != widget.repository
+              ? oldWidget.repository
+              : null);
+      if (widget.pageIndex == 0) _startChatUnreadTracking();
+    } else if (oldWidget.pageIndex != widget.pageIndex) {
+      if (widget.pageIndex == 0) {
+        _startChatUnreadTracking();
+      } else if (_isChatConversationOpen) {
+        unawaited(_markChatMessagesRead());
+      }
+    }
   }
 
   void _onAttendanceChanged() {
@@ -253,6 +423,7 @@ class _StaffHubShellState extends State<StaffHubShell> {
 
   @override
   void dispose() {
+    _stopChatUnreadTracking();
     widget.repository.attendanceList.removeListener(_onAttendanceChanged);
     widget.repository.leaveRequests.removeListener(_onLeavesChanged);
     super.dispose();
@@ -687,7 +858,7 @@ class _StaffHubShellState extends State<StaffHubShell> {
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: _line),
                             ),
-                            child: Icon(Icons.chat_bubble_outline_rounded, size: 18, color: _ink),
+                            child: _buildChatActionIcon(),
                           ),
                         ),
                       ),
@@ -993,8 +1164,7 @@ class _StaffHubShellState extends State<StaffHubShell> {
                   IconButton(
                     tooltip: 'Open chat',
                     onPressed: _openChat,
-                    icon: Icon(Icons.chat_bubble_outline_rounded,
-                        size: 20, color: _ink),
+                    icon: _buildChatActionIcon(size: 20),
                   ),
                 if (isChatPage)
                   PopupMenuButton<String>(

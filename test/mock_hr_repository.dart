@@ -84,6 +84,7 @@ class MockHRRepository implements HRRepository {
       isRead: true,
     ),
   ]);
+  final List<Map<String, dynamic>> departmentMessagesReadRequests = [];
 
   @override
   Future<Staff> signIn(String email, String password,
@@ -381,7 +382,8 @@ class MockHRRepository implements HRRepository {
       {String? parentId}) async {
     final list = mockComments.putIfAbsent(id, () => []);
     if (!list.any((c) => c.isFromHR && !c.isDeleted)) {
-      throw Exception('You can reply only after HR has commented on this update.');
+      throw Exception(
+          'You can reply only after HR has commented on this update.');
     }
     if (text.trim().isEmpty) throw Exception('Please type a reply first.');
     final c = DailyUpdateComment(
@@ -449,8 +451,8 @@ class MockHRRepository implements HRRepository {
     final current = dailyUpdatesList.value;
     final i = current.indexWhere((u) => u.id == id);
     if (i != -1) {
-      dailyUpdatesList.value = [...current]
-        ..[i] = current[i].copyWith(unreadFeedbackCount: 0);
+      dailyUpdatesList.value = [...current]..[i] =
+          current[i].copyWith(unreadFeedbackCount: 0);
     }
   }
 
@@ -500,6 +502,41 @@ class MockHRRepository implements HRRepository {
     int limit = 50,
   }) async {
     return departmentChatMessages.value;
+  }
+
+  @override
+  Future<int> fetchDepartmentChatUnreadCount({String? departmentKey}) async {
+    final key = canonicalDepartmentKey(
+        departmentKey ?? currentUser.value?.department ?? '');
+    return departmentChatMessages.value.where((message) {
+      return message.conversationType == 'DEPARTMENT' &&
+          canonicalDepartmentKey(message.departmentKey) == key &&
+          message.isHR &&
+          !message.isRead &&
+          !message.isSentBy(currentUser.value);
+    }).length;
+  }
+
+  @override
+  Future<void> markDepartmentMessagesRead(
+    List<String> messageIds, {
+    String? departmentKey,
+  }) async {
+    departmentMessagesReadRequests.add({
+      'departmentKey': departmentKey ?? currentUser.value?.department ?? '',
+      'messageIds': List<String>.from(messageIds),
+    });
+    final key = canonicalDepartmentKey(
+        departmentKey ?? currentUser.value?.department ?? '');
+    final ids = messageIds.toSet();
+    departmentChatMessages.value = departmentChatMessages.value.map((message) {
+      if (ids.contains(message.id) &&
+          message.conversationType == 'DEPARTMENT' &&
+          canonicalDepartmentKey(message.departmentKey) == key) {
+        return message.copyWith(isRead: true);
+      }
+      return message;
+    }).toList();
   }
 
   @override

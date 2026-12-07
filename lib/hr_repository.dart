@@ -126,6 +126,11 @@ abstract class HRRepository {
     int limit = 50,
   });
 
+  Future<int> fetchDepartmentChatUnreadCount({String? departmentKey});
+
+  Future<void> markDepartmentMessagesRead(List<String> messageIds,
+      {String? departmentKey});
+
   Future<StaffChatSearchPage> searchDepartmentMessages({
     required String departmentKey,
     required String query,
@@ -1699,6 +1704,48 @@ class HRRepositoryImpl implements HRRepository {
       debugPrint('fetchDepartmentMessages error: $e');
       if (e is Exception) rethrow;
       throw Exception(e.toString());
+    }
+  }
+
+  @override
+  Future<int> fetchDepartmentChatUnreadCount({String? departmentKey}) async {
+    final key = _requireDepartmentKey(departmentKey);
+    final response = await _api.get(
+      ApiConfig.staffDepartmentUnreadMessageCount(key),
+    );
+    final data = response is Map ? response['data'] : null;
+    final value = data is Map ? data['unreadCount'] : null;
+    if (value is int && value >= 0) return value;
+    if (value is num && value >= 0) return value.toInt();
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      if (parsed != null && parsed >= 0) return parsed;
+    }
+    throw const FormatException('Malformed department chat unread count.');
+  }
+
+  @override
+  Future<void> markDepartmentMessagesRead(List<String> messageIds,
+      {String? departmentKey}) async {
+    final key = _requireDepartmentKey(departmentKey);
+    final ids = messageIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return;
+
+    final response = await _api.post(
+      ApiConfig.staffDepartmentMessagesRead(key),
+      body: {'messageIds': ids},
+    );
+    final data = response is Map ? response['data'] : null;
+    if ((response is Map && response['success'] == false) ||
+        data is! Map ||
+        data['markedRead'] is! num ||
+        data['unreadCount'] is! num) {
+      throw const FormatException(
+          'Malformed mark chat messages read response.');
     }
   }
 

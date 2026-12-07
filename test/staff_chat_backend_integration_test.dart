@@ -7,6 +7,7 @@ import 'package:hr_core/services/api_service.dart';
 import 'package:hr_core/services/staff_chat_socket_service.dart';
 import 'package:hr_core/staff_screens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mock_hr_repository.dart';
 
 /// Test double implementing ApiService to simulate backend REST responses
 class FakeChatApiService extends ApiService {
@@ -323,7 +324,8 @@ void main() {
       );
     });
 
-    test('login keeps User and Employee identities separate for chat', () async {
+    test('login keeps User and Employee identities separate for chat',
+        () async {
       final api = FakeChatApiService()
         ..setResponse(ApiConfig.login, {
           'success': true,
@@ -651,6 +653,48 @@ void main() {
       expect(result[1].id, 'msg_b');
       expect(result[1].text, 'Second message');
       expect(repository.departmentChatMessages.value.length, 2);
+    });
+
+    test('fetches unread count from the authenticated department API',
+        () async {
+      fakeApi.setResponse(
+        ApiConfig.staffDepartmentUnreadMessageCount('tech'),
+        {
+          'success': true,
+          'data': {'unreadCount': 3},
+        },
+      );
+
+      final count = await repository.fetchDepartmentChatUnreadCount(
+        departmentKey: 'Tech & Engineering',
+      );
+
+      expect(count, 3);
+      expect(fakeApi.getRequests.single['endpoint'],
+          ApiConfig.staffDepartmentUnreadMessageCount('tech'));
+      expect(fakeApi.getRequests.single['queryParams'], isNull);
+    });
+
+    test('marks selected messages read using the provided API route/body',
+        () async {
+      fakeApi.setResponse(
+        ApiConfig.staffDepartmentMessagesRead('telecalling'),
+        {
+          'success': true,
+          'data': {'markedRead': 2, 'unreadCount': 0},
+        },
+      );
+
+      await repository.markDepartmentMessagesRead(
+        [' message_1 ', '', 'message_2', 'message_1'],
+        departmentKey: 'Telecalling & Client Relations',
+      );
+
+      expect(fakeApi.postRequests.single['endpoint'],
+          ApiConfig.staffDepartmentMessagesRead('telecalling'));
+      expect(fakeApi.postRequests.single['body'], {
+        'messageIds': ['message_1', 'message_2'],
+      });
     });
 
     test(
@@ -1587,6 +1631,157 @@ void main() {
       );
 
       repository.dispose();
+    });
+  });
+
+  group('6. Staff chat unread indicator', () {
+    testWidgets(
+        'uses backend unread state, marks messages read, and isolates staff and department',
+        (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final socket = StaffChatSocketService()..isTestMode = true;
+      addTearDown(socket.reset);
+
+      StaffChatMessage hrMessage(String id, String department,
+              {bool isRead = false}) =>
+          StaffChatMessage(
+            id: id,
+            senderId: 'hr_sender',
+            senderName: 'HR Manager',
+            senderRole: 'HR',
+            departmentKey: department,
+            conversationType: 'DEPARTMENT',
+            text: 'Please review the latest update.',
+            timestamp: DateTime(2026, 12, 7, 9),
+            isRead: isRead,
+          );
+
+      final messages = [
+        hrMessage('hr_unread', 'tech'),
+        StaffChatMessage(
+          id: 'staff_own',
+          senderId: 'employee_1',
+          senderName: 'Staff Member',
+          senderRole: 'STAFF',
+          departmentKey: 'tech',
+          conversationType: 'DEPARTMENT',
+          text: 'My own message',
+          timestamp: DateTime(2026, 12, 7, 9, 1),
+          isRead: false,
+        ),
+        hrMessage('hr_already_read', 'tech', isRead: true),
+        hrMessage('hr_other_department', 'telecalling'),
+      ];
+      final repository = MockHRRepository();
+      repository.departmentChatMessages.value = messages;
+      const staff = Staff(
+        id: 'staff_1',
+        authUserId: 'auth_user_1',
+        chatSenderId: 'employee_1',
+        name: 'Staff Member',
+        email: 'staff@example.com',
+        department: Department.tech,
+        role: Role.staff,
+        status: Status.active,
+      );
+      var pageIndex = 0;
+
+      Widget shell(Staff user, HRRepository repo) => StatefulBuilder(
+            builder: (context, updateParent) => MaterialApp(
+              home: StaffHubShell(
+                repository: repo,
+                pageIndex: pageIndex,
+                department: user.department,
+                staff: user,
+                workMode: 'Office',
+                workLocation: null,
+                onNavigate: (index) => updateParent(() => pageIndex = index),
+                onLogout: () {},
+              ),
+            ),
+          );
+
+      final noUnreadRepository = MockHRRepository()
+        ..departmentChatMessages.value = [
+          messages[1],
+          messages[2],
+          messages[3],
+        ];
+      await tester.pumpWidget(shell(staff, noUnreadRepository));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat_unread_indicator')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(shell(staff, repository));
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const ValueKey('chat_unread_indicator')), findsOneWidget);
+
+      socket.emitTestIncomingMessage(hrMessage('hr_live', 'tech'));
+      repository.departmentChatMessages.value = [
+        ...repository.departmentChatMessages.value,
+        hrMessage('hr_live', 'tech'),
+      ];
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const ValueKey('chat_unread_indicator')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Open chat'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat_unread_indicator')), findsNothing);
+      expect(repository.departmentMessagesReadRequests, hasLength(1));
+      expect(
+        repository.departmentMessagesReadRequests.single['messageIds'],
+        contains('hr_unread'),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      pageIndex = 0;
+      final backendReadMessages = [
+        ...messages,
+        hrMessage('hr_live', 'tech'),
+      ]
+          .map((message) => message.isHR &&
+                  canonicalDepartmentKey(message.departmentKey) == 'tech'
+              ? message.copyWith(isRead: true)
+              : message)
+          .toList();
+      final restoredRepository = MockHRRepository()
+        ..departmentChatMessages.value = backendReadMessages;
+      await tester.pumpWidget(shell(staff, restoredRepository));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat_unread_indicator')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      pageIndex = 0;
+      final otherStaff = staff.copyWith(
+        id: 'staff_2',
+        authUserId: 'auth_user_2',
+        chatSenderId: 'employee_2',
+      );
+      final otherStaffRepository = MockHRRepository()
+        ..departmentChatMessages.value = messages;
+      await tester.pumpWidget(shell(otherStaff, otherStaffRepository));
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const ValueKey('chat_unread_indicator')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      pageIndex = 0;
+      final otherDepartment = staff.copyWith(
+        department: Department.telecalling,
+      );
+      final otherDepartmentRepository = MockHRRepository()
+        ..departmentChatMessages.value = [hrMessage('hr_unread', 'tech')];
+      await tester
+          .pumpWidget(shell(otherDepartment, otherDepartmentRepository));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat_unread_indicator')), findsNothing);
     });
   });
 }
