@@ -571,16 +571,33 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 760),
                           child: ListView(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                             children: [
                               if (u != null) _buildUpdateCard(u),
-                              const SizedBox(height: 20),
-                              Text('HR Feedback',
-                                  style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: _ink)),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 18),
+                              Row(children: [
+                                Text('HR Feedback',
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: _ink)),
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 9, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: _surface,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: _line),
+                                  ),
+                                  child: Text(
+                                    '${_comments.length} comments',
+                                    style:
+                                        TextStyle(fontSize: 11, color: _muted),
+                                  ),
+                                ),
+                              ]),
+                              const SizedBox(height: 12),
                               if (_loading && u != null)
                                 const LinearProgressIndicator(),
                               if (_error != null) ...[
@@ -611,9 +628,8 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                     ),
                   ],
                 ),
-      bottomNavigationBar: _replyTo == null
-          ? null
-          : SafeArea(
+      bottomNavigationBar: _replyTo != null
+          ? SafeArea(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 760),
@@ -623,25 +639,26 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text(
-                              'Replying to ${_replyTo!.authorName.isEmpty ? 'HR' : _replyTo!.authorName}',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: _ink),
+                        if (_replyTo != null)
+                          Row(children: [
+                            Expanded(
+                              child: Text(
+                                'Replying to ${_replyTo!.authorName.isEmpty ? 'HR' : _replyTo!.authorName}',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: _ink),
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            key: const Key('reply_cancel'),
-                            tooltip: 'Cancel reply',
-                            onPressed: _sendingReply
-                                ? null
-                                : () => setState(() => _replyTo = null),
-                            icon: const Icon(Icons.close, size: 18),
-                          ),
-                        ]),
+                            IconButton(
+                              key: const Key('reply_cancel'),
+                              tooltip: 'Cancel reply',
+                              onPressed: _sendingReply
+                                  ? null
+                                  : () => setState(() => _replyTo = null),
+                              icon: const Icon(Icons.close, size: 18),
+                            ),
+                          ]),
                         Row(children: [
                           Expanded(
                             child: TextField(
@@ -649,13 +666,15 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                               controller: _replyController,
                               minLines: 1,
                               maxLines: 4,
-                              enabled: !_sendingReply,
+                              enabled: !_sendingReply && _replyTo != null,
                               decoration: InputDecoration(
-                                hintText: 'Write a reply to HR',
+                                hintText: _replyTo == null
+                                    ? 'Choose an HR comment to reply to'
+                                    : 'Write a reply…',
                                 filled: true,
                                 fillColor: _surface,
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(14),
                                   borderSide: BorderSide(color: _line),
                                 ),
                               ),
@@ -664,8 +683,20 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                           const SizedBox(width: 8),
                           FilledButton(
                             key: const Key('reply_send'),
-                            onPressed: _sendingReply ? null : _sendReply,
-                            child: Text(_sendingReply ? 'Sending…' : 'Send'),
+                            onPressed: _sendingReply || _replyTo == null
+                                ? null
+                                : _sendReply,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _primaryAccent,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(_sendingReply ? 'Sending…' : 'Send'),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.arrow_forward, size: 16),
+                            ]),
                           ),
                         ]),
                         if (_replyError != null) ...[
@@ -679,35 +710,56 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
                   ),
                 ),
               ),
-            ),
+            )
+          : null,
     );
   }
 
   Widget _buildUpdateCard(DailyUpdate u) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: _surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(17),
         border: Border.all(color: _line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: Text(u.title.isNotEmpty ? u.title : 'Work update',
-                  style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _primaryAccent.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child:
+                  Icon(Icons.folder_outlined, color: _primaryAccent, size: 20),
             ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(u.title.isNotEmpty ? u.title : 'Work update',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: _ink)),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${_feedbackDay(u)}${u.createdAt != null ? ' · ${_feedbackTime(context, u.createdAt)}' : ''}',
+                      style: TextStyle(fontSize: 11, color: _muted),
+                    ),
+                  ]),
+            ),
+            const SizedBox(width: 8),
             _ReviewStatusChip(reviewed: u.isReviewed),
           ]),
-          const SizedBox(height: 4),
-          Text(
-            '${_feedbackDay(u)}${u.createdAt != null ? ' · ${_feedbackTime(context, u.createdAt)}' : ''}',
-            style: TextStyle(fontSize: 11, color: _muted),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: _line),
+          const SizedBox(height: 15),
           Text(u.updateText,
               style: TextStyle(fontSize: 14, height: 1.5, color: _ink)),
         ],
@@ -717,134 +769,144 @@ class _DailyUpdateDetailPageState extends State<DailyUpdateDetailPage> {
 
   Widget _buildComment(DailyUpdateComment c, int depth) {
     final fromHr = c.isFromHR;
-    final accent = fromHr ? _primaryAccent : _muted;
+    final accent = fromHr ? const Color(0xffdce5ff) : _line;
     return Padding(
       key: Key('comment_${c.id}'),
-      padding: EdgeInsets.only(left: depth * 24.0, bottom: 10),
-      // Uniform border (required with rounded corners) + a separate accent
-      // strip on the left: blue for HR feedback, grey for the staff reply.
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: fromHr ? _primaryAccent.withValues(alpha: 0.07) : _surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _line),
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 3, color: accent),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  fromHr
-                                      ? (c.authorName.isNotEmpty
-                                          ? c.authorName
-                                          : 'HR')
-                                      : 'You',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: _ink),
-                                ),
-                                if (fromHr)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: _primaryAccent,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                        c.authorRole == 'SUPER_ADMIN'
-                                            ? 'ADMIN'
-                                            : 'HR',
-                                        style: const TextStyle(
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w800,
-                                            color: Colors.white)),
-                                  ),
-                                Text(
-                                  '${_feedbackTime(context, c.createdAt)}${c.isEdited ? ' · edited' : ''}',
-                                  style: TextStyle(fontSize: 10, color: _muted),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                                c.isDeleted
-                                    ? 'This message was deleted'
-                                    : c.text,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.45,
-                                    color: _ink,
-                                    fontStyle: c.isDeleted
-                                        ? FontStyle.italic
-                                        : FontStyle.normal)),
-                            if (fromHr && !c.isDeleted && c.id.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              TextButton.icon(
-                                key: Key('reply_to_${c.id}'),
-                                onPressed: () => setState(() {
-                                  _replyTo = c;
-                                  _replyError = null;
-                                }),
-                                style: TextButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: const Size(0, 28),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                icon: const Icon(Icons.reply, size: 14),
-                                label: const Text('Reply'),
-                              ),
-                            ],
-                            if (_isOwnReply(c))
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: PopupMenuButton<String>(
-                                  key: Key('reply_menu_${c.id}'),
-                                  tooltip: 'Reply options',
-                                  onSelected: (value) {
-                                    if (value == 'delete') _deleteReply(c);
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('Delete for Everyone'),
-                                    ),
-                                  ],
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(4),
-                                    child: Icon(Icons.more_horiz, size: 18),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+      padding: EdgeInsets.only(left: depth == 0 ? 0 : 20, bottom: 10),
+      child: depth == 0
+          ? Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: _surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: accent),
+              ),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: const Color(0xff3f3f46),
+                  child: Text(
+                    (c.authorName.isNotEmpty ? c.authorName : 'HR')
+                        .trim()
+                        .split(RegExp(r'\s+'))
+                        .take(2)
+                        .map((part) => part.isEmpty ? '' : part[0])
+                        .join()
+                        .toUpperCase(),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700),
                   ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(child: _buildCommentContent(c, true)),
+              ]),
+            )
+          : Container(
+              margin: const EdgeInsets.only(left: 0),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _surface,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: _line),
               ),
-            ],
-          ),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: _bg,
+                  child: Text('Y', style: TextStyle(color: _ink, fontSize: 11)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _buildCommentContent(c, false)),
+              ]),
+            ),
+    );
+  }
+
+  Widget _buildCommentContent(DailyUpdateComment c, bool fromHr) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              fromHr ? (c.authorName.isNotEmpty ? c.authorName : 'HR') : 'You',
+              style: TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+            ),
+            if (fromHr)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xff3f3f46),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(c.authorRole == 'SUPER_ADMIN' ? 'ADMIN' : 'HR',
+                    style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+              ),
+            Text(
+              '${_feedbackTime(context, c.createdAt)}${c.isEdited ? ' · edited' : ''}',
+              style: TextStyle(fontSize: 10, color: _muted),
+            ),
+          ],
         ),
-      ),
+        const SizedBox(height: 7),
+        Text(
+          c.isDeleted ? 'This message was deleted' : c.text,
+          style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: _ink,
+              fontStyle: c.isDeleted ? FontStyle.italic : FontStyle.normal),
+        ),
+        if (fromHr && !c.isDeleted && c.id.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          TextButton.icon(
+            key: Key('reply_to_${c.id}'),
+            onPressed: () => setState(() {
+              _replyTo = c;
+              _replyError = null;
+            }),
+            style: TextButton.styleFrom(
+              foregroundColor: _primaryAccent,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.reply, size: 14),
+            label: const Text('Reply'),
+          ),
+        ],
+        if (_isOwnReply(c))
+          Align(
+            alignment: Alignment.centerRight,
+            child: PopupMenuButton<String>(
+              key: Key('reply_menu_${c.id}'),
+              tooltip: 'Reply options',
+              onSelected: (value) {
+                if (value == 'delete') _deleteReply(c);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Delete for Everyone'),
+                ),
+              ],
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.more_horiz, size: 18),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
