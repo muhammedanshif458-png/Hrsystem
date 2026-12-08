@@ -27,6 +27,8 @@ class StaffChatSocketService {
           String departmentKey)> _scopedDeleteListeners = [];
   final List<void Function(String deptKey)> _reconnectListeners = [];
   final List<void Function(bool isConnected)> _connectionListeners = [];
+  final List<void Function(Map<String, dynamic> payload)>
+      _deactivationListeners = [];
 
   bool get isConnected => _isConnected;
   String? get currentDepartmentKey => _currentDepartmentKey;
@@ -107,10 +109,63 @@ class StaffChatSocketService {
       _socket!.on('new_message', (data) => _handleIncomingMessage(data));
       _socket!.on('message_received', (data) => _handleIncomingMessage(data));
       _socket!.on('message_deleted', (data) => _handleMessageDeleted(data));
+      for (final event in [
+        'account_deactivated',
+        'staff_deactivated',
+        'employee_deactivated',
+        'staff_account_deactivated',
+        'account-deactivated',
+        'staff:deactivated'
+      ]) {
+        _socket!.on(event, _handleAccountDeactivated);
+      }
     } catch (_) {
       _isConnected = false;
       _notifyConnectionStatus(false);
     }
+  }
+
+  void _handleAccountDeactivated(dynamic data) {
+    if (data is! Map) return;
+    final payload = Map<String, dynamic>.from(data);
+    for (final listener in List.of(_deactivationListeners)) {
+      try {
+        listener(payload);
+      } catch (_) {}
+    }
+  }
+
+  static bool payloadMatchesStaff(
+      Map<String, dynamic> payload, Set<String> staffIds) {
+    final ids = <String>{};
+    void collect(dynamic value) {
+      if (value is Map) {
+        for (final key in ['staffId', 'employeeId', 'userId', 'id', '_id']) {
+          final id = value[key]?.toString().trim();
+          if (id != null && id.isNotEmpty) ids.add(id);
+        }
+        for (final key in ['staff', 'employee', 'user', 'data']) {
+          collect(value[key]);
+        }
+      }
+    }
+
+    collect(payload);
+    return ids.any(staffIds.contains);
+  }
+
+  void Function() addAccountDeactivatedListener(
+      void Function(Map<String, dynamic> payload) listener) {
+    _deactivationListeners.add(listener);
+    return () => _deactivationListeners.remove(listener);
+  }
+
+  void emitTestAccountDeactivated(Map<String, dynamic> payload) =>
+      _handleAccountDeactivated(payload);
+
+  void disconnectAuthenticated() {
+    leaveDepartment();
+    disposeSocket();
   }
 
   void _handleIncomingMessage(dynamic data) {
@@ -314,6 +369,16 @@ class StaffChatSocketService {
         _socket!.off('new_message');
         _socket!.off('message_received');
         _socket!.off('message_deleted');
+        for (final event in [
+          'account_deactivated',
+          'staff_deactivated',
+          'employee_deactivated',
+          'staff_account_deactivated',
+          'account-deactivated',
+          'staff:deactivated'
+        ]) {
+          _socket!.off(event);
+        }
         _socket!.disconnect();
         _socket!.dispose();
       } catch (_) {}
@@ -330,6 +395,7 @@ class StaffChatSocketService {
     _scopedDeleteListeners.clear();
     _reconnectListeners.clear();
     _connectionListeners.clear();
+    _deactivationListeners.clear();
     _currentDepartmentKey = null;
     _lastDisconnectTime = null;
     isTestMode = false;

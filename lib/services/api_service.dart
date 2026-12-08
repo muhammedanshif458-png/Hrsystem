@@ -15,18 +15,21 @@ import '../core/api/api_exception.dart';
 import '../storage/token_storage.dart';
 
 class ApiService {
+  /// Set by the app shell so protected API responses can invalidate the live session.
+  static void Function()? onAccountDeactivated;
   late final Dio _dio;
 
   ApiService({Dio? dio}) {
-    _dio = dio ?? Dio(
-      BaseOptions(
-        baseUrl: ApiConfig.baseUrl,
-        connectTimeout: ApiConfig.connectTimeout,
-        receiveTimeout: ApiConfig.receiveTimeout,
-        headers: ApiConfig.defaultHeaders,
-        validateStatus: (status) => status != null && status < 600,
-      ),
-    );
+    _dio = dio ??
+        Dio(
+          BaseOptions(
+            baseUrl: ApiConfig.baseUrl,
+            connectTimeout: ApiConfig.connectTimeout,
+            receiveTimeout: ApiConfig.receiveTimeout,
+            headers: ApiConfig.defaultHeaders,
+            validateStatus: (status) => status != null && status < 600,
+          ),
+        );
 
     // ── Interceptor: attach Bearer token to every request ──────────────────
     _dio.interceptors.add(
@@ -54,9 +57,8 @@ class ApiService {
     final base = ApiConfig.baseUrl.replaceAll(RegExp(r'/+$'), '');
     final cleanEndpoint = endpoint.startsWith('/') ? endpoint : '/$endpoint';
     if (cleanEndpoint.startsWith('/uploads/')) {
-      final serverRoot = base.endsWith('/api')
-          ? base.substring(0, base.length - 4)
-          : base;
+      final serverRoot =
+          base.endsWith('/api') ? base.substring(0, base.length - 4) : base;
       return '$serverRoot$cleanEndpoint';
     }
     if (base.endsWith('/api') && cleanEndpoint.startsWith('/api/')) {
@@ -107,6 +109,13 @@ class ApiService {
         if (response.data != null) {
           final str = utf8.decode(response.data!);
           final json = jsonDecode(str);
+          if (_isAccountDeactivated(json) &&
+              (response.requestOptions.headers['Authorization']
+                      ?.toString()
+                      .isNotEmpty ??
+                  false)) {
+            onAccountDeactivated?.call();
+          }
           if (json is Map && json['message'] != null) {
             errorMsg = json['message'].toString();
           }
@@ -160,7 +169,6 @@ class ApiService {
     }
   }
 
-
   // ── PUT ────────────────────────────────────────────────────────────────────
   Future<dynamic> put(
     String endpoint, {
@@ -203,6 +211,13 @@ class ApiService {
   // ── Response handler ───────────────────────────────────────────────────────
   dynamic _handleResponse(Response response) {
     final status = response.statusCode ?? 0;
+    if (_isAccountDeactivated(response.data) &&
+        (response.requestOptions.headers['Authorization']
+                ?.toString()
+                .isNotEmpty ??
+            false)) {
+      onAccountDeactivated?.call();
+    }
     if (status >= 200 && status < 300) {
       return response.data;
     }
@@ -212,8 +227,24 @@ class ApiService {
     );
   }
 
+  static bool _isAccountDeactivated(dynamic data) {
+    if (data is! Map) return false;
+    final code = (data['code'] ??
+            data['errorCode'] ??
+            (data['error'] is Map ? data['error']['code'] : null) ??
+            (data['data'] is Map ? data['data']['code'] : null))
+        ?.toString()
+        .toUpperCase();
+    return code == 'ACCOUNT_DEACTIVATED';
+  }
+
   // ── Dio error → ApiException ───────────────────────────────────────────────
   ApiException _mapDioError(DioException e) {
+    if (_isAccountDeactivated(e.response?.data) &&
+        (e.requestOptions.headers['Authorization']?.toString().isNotEmpty ??
+            false)) {
+      onAccountDeactivated?.call();
+    }
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:

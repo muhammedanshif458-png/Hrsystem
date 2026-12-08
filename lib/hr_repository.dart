@@ -492,6 +492,21 @@ class HRRepositoryImpl implements HRRepository {
 
       return staff;
     } on ApiException catch (e) {
+      final responseData = e.data;
+      final errorCode = responseData is Map
+          ? (responseData['code'] ??
+                  responseData['errorCode'] ??
+                  (responseData['error'] is Map
+                      ? responseData['error']['code']
+                      : null))
+              ?.toString()
+              .toUpperCase()
+          : null;
+      if (errorCode == 'ACCOUNT_DEACTIVATED') {
+        await TokenStorage.clearTokens();
+        throw Exception(
+            'Your account has been deactivated. Please contact HR.');
+      }
       if (e.statusCode == 401) {
         final lower = e.message.toLowerCase();
         if (lower.contains('department') ||
@@ -545,6 +560,22 @@ class HRRepositoryImpl implements HRRepository {
       final response = await _api.get(ApiConfig.staffProfile);
       if (response['success'] == true) {
         final data = response['data'];
+        if (data is Map) {
+          final status = (data['status'] ?? data['employeeStatus'])
+              ?.toString()
+              .trim()
+              .toUpperCase();
+          if (data['isActive'] == false ||
+              data['deleted'] == true ||
+              status == 'INACTIVE' ||
+              status == 'TERMINATED' ||
+              status == 'DELETED') {
+            currentUser.value = null;
+            ApiService.onAccountDeactivated?.call();
+            await TokenStorage.clearTokens();
+            return const Staff();
+          }
+        }
         final backendWorkMode = data is Map ? data['workMode'] : null;
         if (backendWorkMode != null) {
           await TokenStorage.saveWorkMode(_canonicalWorkMode(backendWorkMode));
